@@ -20,9 +20,4 @@ if [[ $tag == "$baseline" ]]; then
 fi
 [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 cargo update --workspace
-git add -- Cargo.toml Cargo.lock CHANGELOG.md
-git diff --cached --check
 echo "tag=$tag" >> "$GITHUB_OUTPUT"
-echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
-git diff --cached --binary -- Cargo.toml Cargo.lock CHANGELOG.md | base64 -w0 > "$RUNNER_TEMP/release.patch"
-echo "patch=$(cat "$RUNNER_TEMP/release.patch")" >> "$GITHUB_OUTPUT"

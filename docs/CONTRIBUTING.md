@@ -13,7 +13,9 @@ Include sample output for CLI changes. Report sensitive bugs through the
 Review and merge the original PR into `main`. There is no release PR.
 [Python Semantic Release](https://python-semantic-release.readthedocs.io/)
 uses Conventional Commits since the latest release tag to update Cargo.toml,
-Cargo.lock and CHANGELOG.md. Python is only used by the release workflow.
+Cargo.lock and CHANGELOG.md. [Downstream Release Sync](../.github/downstream-release-sync.yml)
+updates both README dependency examples before packaging. Keep the rules in
+sync with the examples. Each must match for the release to proceed.
 
 | Change while the SDK is at 0.x | Result |
 | --- | --- |

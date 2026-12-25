@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    paths: ['.github/releaserc.toml', '.github/scripts/prepare-release.sh', '.github/workflows/release.yml']
+    paths: ['.github/downstream-release-sync.yml', '.github/releaserc.toml', '.github/scripts/prepare-release.sh', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -22,8 +22,8 @@ jobs:
     timeout-minutes: 30
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
-      patch: ${{ steps.plan.outputs.patch }}
-      tree: ${{ steps.plan.outputs.tree }}
+      patch: ${{ steps.patch.outputs.patch }}
+      tree: ${{ steps.patch.outputs.tree }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -37,6 +37,22 @@ jobs:
         run: |
           git switch -C main "$GITHUB_SHA"
           bash .github/scripts/prepare-release.sh
+      - name: Update README dependency examples
+        if: steps.plan.outputs.tag != ''
+        uses: JSChronicles/downstream-release-sync@v0.5.0
+        with:
+          mode: workspace
+          tag: ${{ steps.plan.outputs.tag }}
+      - name: Capture the release files for tagging
+        if: steps.plan.outputs.tag != ''
+        id: patch
+        run: |
+          files=(Cargo.toml Cargo.lock CHANGELOG.md README.md)
+          git add -- "${files[@]}"
+          git diff --cached --check
+          echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+          git diff --cached --binary -- "${files[@]}" | base64 -w0 > "$RUNNER_TEMP/release.patch"
+          echo "patch=$(cat "$RUNNER_TEMP/release.patch")" >> "$GITHUB_OUTPUT"
       - name: Install API compatibility checker
         if: steps.plan.outputs.tag != ''
         uses: taiki-e/install-action@v2.91.8
