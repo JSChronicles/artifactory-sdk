@@ -1,0 +1,44 @@
+### Rust ###
+# Cargo build artifacts
+target/
+
+# Rustfmt backup files
+*.rs.bk
+
+# Windows debug symbols
+*.pdb
+
+# Code coverage
+*.profraw
+*.profdata
+coverage/
+lcov.info
+
+### Universal ###
+# Logs
+*.log
+
+# Temporary and backup files
+*.tmp
+*~
+*.bak
+*.swp
+*.swo
+
+# Environment files
+.env
+*.env
+.env.*
+!.env.example
+
+# Local configuration
+*.local
+
+# IDEs
+.idea/
+.vs/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,10 @@
+[package]
+name = "foundry-rust-template"
+version = "0.1.0"
+edition = "2024"
+description = "A Rust CLI starter that summarizes health events by region"
+license = "MIT"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,21 @@
+{
+  "name": "foundry-rust-template",
+  "interface": {
+    "displayName": "Foundry Rust Template"
+  },
+  "plugins": [
+    {
+      "name": "coding-best-practices",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/JSChronicles/coding-best-practices.git",
+        "ref": "main"
+      },
+      "policy": {
+        "installation": "INSTALLED_BY_DEFAULT",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

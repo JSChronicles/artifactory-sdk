@@ -1,0 +1,7 @@
+{
+  "Unit test module": {
+    "scope": "rust",
+    "prefix": "modtest",
+    "body": ["#[cfg(test)]", "mod tests {", "    use super::*;", "", "    #[test]", "    fn ${1:describes_behavior}() {", "        $0", "    }", "}"]
+  }
+}
