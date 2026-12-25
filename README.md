@@ -11,7 +11,7 @@ Add [artifactory-sdk](https://crates.io/crates/artifactory-sdk) to your `Cargo.t
 
 ```toml
 [dependencies]
-artifactory-sdk = "0.2"
+artifactory-sdk = "0.3"
 tokio = { version = "1", features = ["macros", "rt", "io-util"] }
 ```
 
@@ -41,12 +41,12 @@ including redirects to external artifact storage. Use the direct platform URL.
 ## Cargo features
 
 The default `full` feature enables all endpoints, file transfers and the CLI.
-Tracing is opt-in. To use just the repository and user APIs from this checkout,
-configure a sibling project like this.
+Tracing is opt-in. To use just the repository and user APIs, select those
+features in your dependency declaration.
 
 ```toml
 [dependencies]
-artifactory-sdk = { path = "../artifactory-sdk", default-features = false, features = ["repositories", "users"] }
+artifactory-sdk = { version = "0.3", default-features = false, features = ["repositories", "users"] }
 ```
 
 With no features, you can still build a `Client`, call `request()` with a
