@@ -6,6 +6,7 @@ workflows:
     '.github/workflows/dependabot-auto-update.yaml':
         - 'dependabot/fetch-metadata@v3.1.0'
     '.github/workflows/labeler.yaml':
+        - 'actions/checkout@v7.0.1'
         - 'actions/labeler@v7.0.0'
     '.github/workflows/release.yml':
         - 'actions/checkout@v7.0.1'
