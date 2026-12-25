@@ -2,6 +2,18 @@
 
 <!-- version list -->
 
+## v0.3.0 (2026-12-25)
+
+### Features
+
+- Make SDK resources and transfers selectable with Cargo features
+  ([`b59fb49`](https://github.com/JSChronicles/artifactory-sdk/commit/b59fb496691d5b6b6428efec782f7f4533665afb))
+
+### Breaking Changes
+
+- Consumers using default-features = false must enable full or select the resources they use.
+
+
 ## Unreleased
 
 - Select API families, resources, file transfers and the CLI with Cargo features. Default builds retain the complete API. Consumers disabling defaults must opt into the resources they use.
