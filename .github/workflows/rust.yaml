@@ -29,6 +29,16 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - name: Check standalone features and common combinations
+        shell: bash
+        run: |
+          cargo test --locked --no-default-features
+          for features in full artifactory access repositories artifacts builds search system \
+            legacy-security users groups permissions tokens projects xray lifecycle distribution \
+            transfers cli tracing repositories,users artifactory,access transfers,tracing; do
+            cargo check --locked --no-default-features --features "$features" --all-targets
+          done
+          cargo test --locked --no-default-features --features transfers --test api
       - name: Tests and doctests
         run: cargo test --locked --all-features
       - name: Documentation

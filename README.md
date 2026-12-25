@@ -11,7 +11,7 @@ Add [artifactory-sdk](https://crates.io/crates/artifactory-sdk) to your `Cargo.t
 
 ```toml
 [dependencies]
-artifactory-sdk = "0.1.0"
+artifactory-sdk = "0.2"
 tokio = { version = "1", features = ["macros", "rt", "io-util"] }
 ```
 
@@ -37,6 +37,34 @@ Alternatively use `Client::new(url, token)` or
 `Client::with_basic(url, username, password_or_token)`. HTTPS is required
 except on localhost and loopback addresses. Redirects return an HTTP error,
 including redirects to external artifact storage. Use the direct platform URL.
+
+## Cargo features
+
+The default `full` feature enables all endpoints, file transfers and the CLI.
+Tracing is opt-in. To use just the repository and user APIs from this checkout,
+configure a sibling project like this.
+
+```toml
+[dependencies]
+artifactory-sdk = { path = "../artifactory-sdk", default-features = false, features = ["repositories", "users"] }
+```
+
+With no features, you can still build a `Client`, call `request()` with a
+platform-relative path, decode responses and run concurrent requests with
+`send_all()`. Enable individual features or combine them using the groups below.
+
+| Feature | What it enables |
+| --- | --- |
+| `artifactory` | `repositories`, `artifacts`, `builds`, `search` (AQL and dependency search), `system` (ping and version), `legacy-security` (API keys and encrypted passwords) |
+| `access` | `users`, `groups`, `permissions`, `tokens` (including `Request::form`), `projects` (including roles) |
+| `transfers` | `artifacts` plus file uploads, checksum deployment and verified downloads |
+| `cli` | Read-only binary, `system` and `repositories` |
+| `xray`, `lifecycle`, `distribution` | Independent features for scan summaries, Release Bundle v2 and Distribution v1 respectively |
+| `tracing` | Request attempt and status events |
+
+Use `artifacts` alone for ordinary uploads, downloads, metadata and matrix
+properties. Enable `transfers` to add SHA-256 verification and file streaming.
+The inventory example requires `repositories` and `users`.
 
 ## Read-only CLI
 
@@ -101,8 +129,8 @@ networks. Client clones share the minimum interval between request starts.
 The default is no pacing and a 60-second timeout per attempt. Replayable GET
 and HEAD requests retry twice on connect failures, timeouts before headers,
 and HTTP 408, 429, 500, 502, 503 or 504. Backoff starts at 200 ms and doubles
-up to 6.4 seconds. Numeric Retry-After values up to 60 seconds extend the wait.
-Longer or date-based values return the error immediately. Set `retries(0)`
+up to 6.4 seconds. Retry-After accepts seconds or an HTTP date and can extend
+the wait to 60 seconds. Longer or invalid waits return the error immediately. Set `retries(0)`
 to disable retries. Writes and partially consumed bodies are never replayed.
 
 Use `users.pages()` with `futures_util::TryStreamExt` and `std::pin::pin!`
@@ -150,6 +178,8 @@ users and v3 repositories. They need suitable privileges and server versions.
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked --no-default-features
+cargo test --locked --no-default-features --features transfers --test api
 cargo test --locked --all-features
 cargo doc --locked --all-features --no-deps
 cargo build --locked --release

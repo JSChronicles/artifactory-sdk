@@ -2,6 +2,11 @@
 
 <!-- version list -->
 
+## Unreleased
+
+- Select API families, resources, file transfers and the CLI with Cargo features. Default builds retain the complete API. Consumers disabling defaults must opt into the resources they use.
+- Honor HTTP dates in Retry-After headers for replayable reads within the existing 60-second limit.
+
 ## [0.2.0](https://github.com/JSChronicles/artifactory-sdk/compare/v0.1.1...v0.2.0) (2026-12-25)
 
 

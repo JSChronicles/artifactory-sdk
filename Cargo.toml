@@ -17,18 +17,58 @@ all-features = true
 
 [dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-hex = "0.4"
-percent-encoding = "2"
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "query", "form", "stream"] }
+hex = { version = "0.4", optional = true }
+httpdate = "1"
+percent-encoding = { version = "2", optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "query"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.11"
-tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
-tokio-util = { version = "0.7", features = ["io"] }
+sha2 = { version = "0.11", optional = true }
+tokio = { version = "1", features = ["sync", "time"] }
+tokio-util = { version = "0.7", features = ["io"], optional = true }
 tracing = { version = "0.1", default-features = false, optional = true }
 
 [lints.rust]
 unsafe_code = "forbid"
 
 [features]
+default = ["full"]
+full = ["artifactory", "access", "transfers", "cli", "xray", "lifecycle", "distribution"]
+artifactory = ["repositories", "artifacts", "builds", "search", "system", "legacy-security"]
+access = ["users", "groups", "permissions", "tokens", "projects"]
+repositories = []
+artifacts = ["dep:percent-encoding"]
+builds = []
+search = []
+system = []
+legacy-security = []
+users = []
+groups = []
+permissions = []
+tokens = ["reqwest/form"]
+projects = []
+xray = []
+lifecycle = []
+distribution = []
+transfers = ["artifacts", "dep:sha2", "dep:hex", "dep:tokio-util", "reqwest/stream", "tokio/fs", "tokio/io-util"]
+cli = ["repositories", "system", "tokio/macros", "tokio/rt"]
 tracing = ["dep:tracing"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[[bin]]
+name = "artifactory-sdk"
+required-features = ["cli"]
+
+[[example]]
+name = "inventory"
+required-features = ["repositories", "users"]
+
+[[test]]
+name = "cli"
+required-features = ["cli"]
+
+[[test]]
+name = "live"
+required-features = ["system", "repositories", "users"]
