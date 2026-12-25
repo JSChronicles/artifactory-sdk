@@ -1,67 +1,149 @@
-# foundry-rust-template
+# artifactory-sdk
 
-[![Rust CI](https://github.com/JSChronicles/foundry-rust-template/actions/workflows/rust.yaml/badge.svg)](https://github.com/JSChronicles/foundry-rust-template/actions/workflows/rust.yaml)
+[![Rust CI](https://github.com/JSChronicles/artifactory-sdk/actions/workflows/rust.yaml/badge.svg)](https://github.com/JSChronicles/artifactory-sdk/actions/workflows/rust.yaml)
 
-<img src="images/logo.png" alt="Foundry" width="80">
+Unofficial async Rust client for JFrog Artifactory and Access. Reuse one
+client across Tokio tasks to share its connection pool.
 
-A Rust 2024 starter with a command-line application, a small library and no
-third-party crates. The sample counts health events by region using a local
-file. You can run it without cloud credentials.
+## Quick start
 
-## Run the CLI
+Add [artifactory-sdk](https://crates.io/crates/artifactory-sdk) to your `Cargo.toml` or run `cargo add artifactory-sdk`. See the [API documentation](https://docs.rs/artifactory-sdk).
 
-Install [Rust with rustup](https://rustup.rs/). The [toolchain file](rust-toolchain.toml)
-selects stable Rust with rustfmt and Clippy.
+```toml
+[dependencies]
+artifactory-sdk = "0.1.0"
+tokio = { version = "1", features = ["macros", "rt", "io-util"] }
+```
+
+Set `JFROG_URL` to your platform URL (for example `https://acme.jfrog.io`)
+and provide `JFROG_ACCESS_TOKEN` through your secret manager. A trailing
+`/artifactory` is optional. Reverse proxy path prefixes are preserved.
+
+```rust
+use artifactory_sdk::{Client, Error};
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Error> {
+    let client = Client::from_env()?;
+    client.ping().await?;
+    for repo in client.repositories().list().await? {
+        println!("{}", repo.key);
+    }
+    Ok(())
+}
+```
+
+Alternatively use `Client::new(url, token)` or
+`Client::with_basic(url, username, password_or_token)`. HTTPS is required
+except on localhost and loopback addresses. Redirects return an HTTP error,
+including redirects to external artifact storage. Use the direct platform URL.
+
+## Read-only CLI
+
+These commands contact your configured instance. Keep configuration output
+private. Ping checks availability. Use a protected endpoint to verify access.
 
 ```sh
-cargo run --locked -- regions.txt
+cargo run --locked -- ping
+cargo run --locked -- version
+cargo run --locked -- repositories
+cargo run --locked -- repositories-v3
+cargo run --locked --example inventory
 ```
 
-Each nonblank line in [regions.txt](regions.txt) represents one event. The
-program trims surrounding whitespace and prints each region in sorted order.
+The [inventory example](examples/inventory.rs) queries repositories and Access
+users concurrently. It requires permission to list both.
 
-```text
-us-east-1 1
-us-west-2 2
-```
+## API coverage
 
-Use `cargo run -- --help` for usage. An unreadable file exits with code 1.
-Missing or extra arguments exit with code 2.
+JFrog versions individual endpoints. Select the method your installation supports.
+The SDK does not retry writes or silently switch versions.
 
-## Library examples
-
-Both examples use [count_events](src/lib.rs) directly and run without credentials.
-
-- [Region lookup](examples/region_lookup.rs) counts events from a string and
-  prints zero for a requested region with no events.
-- [Repeated events](examples/repeated_events.rs) embeds the sample file at
-  compile time and prints only regions with more than one event.
-
-```sh
-cargo run --locked --example region_lookup
-cargo run --locked --example repeated_events
-```
-
-## Rust project files
-
-| File | What it controls |
+| Resource | Operations |
 | --- | --- |
-| [Cargo.toml](Cargo.toml) | Package metadata, Rust edition, dependency requirements and lint rules. Edit this file to change project settings. |
-| [Cargo.lock](Cargo.lock) | Exact package versions selected by Cargo. Commit this generated file. Use `--locked` to catch builds that would change it. |
-| [rust-toolchain.toml](rust-toolchain.toml) | The compiler channel and components rustup selects for this directory. This template follows stable Rust with rustfmt and Clippy. |
+| Repositories | `repositories().list().await` returns typed summaries. Use `get_v2(key)` for [configuration](https://docs.jfrog.com/artifactory/reference/getrepositoryconfigurationv2), `list_v3()` or `batch_v3()` for [v3 federation details](https://docs.jfrog.com/artifactory/docs/federated-repository-rest-api-reference-index). Create, update and delete use the standard routes. |
+| Access v2 | `users()`, `groups()` and `permissions()` provide list, page, get, create, update and delete. List follows cursors. Update replaces the entire permission target and patches users or groups. |
+| Artifacts | List, metadata, statistics, properties, copy, move, deploy, download and delete. Pass unencoded paths like `dir/package.zip`. |
+| Search and builds | AQL, dependency search, build runs, publish, promote, compare, rename and delete. |
+| Access v1 | Token list, create, refresh, revoke by ID or value, project list and project roles. |
+| Administration | User unlock, group memberships, service users with UI access disabled, and legacy API key management. |
+| Other JFrog services | Xray v2 artifact summaries, Distribution v1 and Release Bundle v2 version listings. |
 
-## Start a project
+Request builders run when you await `send()` for JSON (empty responses become
+null), `decode::<T>()` for typed JSON, `text()` for confirmations, or
+`response()` for raw data. Use `error.status()` for HTTP failures. For
+`Error::Api(details)`, inspect `details.messages()` explicitly. Messages, token
+responses and repository configurations can contain secrets.
 
-1. Use this template on GitHub or copy its files into a new repository.
-2. Replace `foundry-rust-template` with your package name and
-   `foundry_rust_template` with its underscore form in source and doctests.
-   Update the owner in the badge, issue links and [CODEOWNERS](CODEOWNERS).
-3. Edit the description and license details in [Cargo.toml](Cargo.toml).
-   Run `cargo check` to refresh Cargo.lock and commit it. Publishing is disabled by default.
-4. Replace the example in [main.rs](src/main.rs) and [lib.rs](src/lib.rs),
-   the [library examples](examples/), sample file and [CLI tests](tests/cli.rs). Keep argument parsing and
-   file access in the binary so the library stays easy to test.
-5. Review [security reporting](docs/SECURITY.md) and [repository setup](docs/GOVERNANCE.md).
+## Async requests
+
+```rust
+use artifactory_sdk::{Client, Error, User};
+use std::time::Duration;
+
+async fn inventory(url: &str, token: &str) -> Result<(), Error> {
+    let client = Client::builder(url, token)
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(60))
+        .min_interval(Duration::from_millis(100))
+        .retries(2)
+        .build()?;
+    let users = client.users();
+    let federated = client.repositories().list_v3().query(&[("federated", true)]);
+    let (people, repos) = tokio::try_join!(users.list_as::<User>(), federated.send())?;
+    println!("{} users", people.len());
+    Ok(())
+}
+```
+
+Use `proxy(url)` and `root_ca_pem(bytes)` on the builder for enterprise
+networks. Client clones share the minimum interval between request starts.
+The default is no pacing and a 60-second timeout per attempt. Replayable GET
+and HEAD requests retry twice on connect failures, timeouts before headers,
+and HTTP 408, 429, 500, 502, 503 or 504. Backoff starts at 200 ms and doubles
+up to 6.4 seconds. Numeric Retry-After values up to 60 seconds extend the wait.
+Longer or date-based values return the error immediately. Set `retries(0)`
+to disable retries. Writes and partially consumed bodies are never replayed.
+
+Use `users.pages()` with `futures_util::TryStreamExt` and `std::pin::pin!`
+for one page at a time. `client.send_all(requests, limit).await` takes a
+`NonZeroUsize` concurrency limit and returns one JSON result per request
+in input order. Enable the optional `tracing` feature to emit attempt and
+status events through your application's subscriber.
+
+## Artifact transfers
+
+```rust
+use artifactory_sdk::{Client, Error};
+
+async fn verify(client: &Client, expected_sha256: &str) -> Result<(), Error> {
+    let files = client.artifacts("libs");
+    let mut sink = tokio::io::sink();
+    let bytes = files.download_verified("release.zip", &mut sink, expected_sha256).await?;
+    println!("Verified {bytes} bytes");
+    Ok(())
+}
+```
+
+Use a temporary file as the writer to keep the download. Only publish it
+after verification succeeds. A failed transfer can leave unverified bytes.
+For uploads, `files.deploy_file("release.zip", local_path).await?.send().await?`
+reads the file twice, first to compute SHA-256 and then to stream the body
+with the checksum header. Keep the file unchanged during both passes.
+Use `deploy_by_checksum` for an existing binary or add
+`with_properties(&[("stage", "test")])` to a deployment request.
+
+For other endpoints, supply individual unencoded platform path segments to
+`client.request(artifactory_sdk::Method::GET, &["access", "api", "v2", "users"])`.
+Use `query`, `json`, `form` or `body` as needed. The SDK leaves endpoint-specific
+JSON fields and validation to your application and JFrog.
+
+## Live checks
+
+With the environment variables above, run the opt-in read-only tests using
+`cargo test --locked --test live -- --ignored`. These query ping, version,
+repositories, the first repository's v2 configuration if available, Access
+users and v3 repositories. They need suitable privileges and server versions.
 
 ## Local checks
 
@@ -91,4 +173,17 @@ Use `snake_case` for modules and functions, `UpperCamelCase` for types and
 `SCREAMING_SNAKE_CASE` for constants. Use `cargo add` to add dependencies
 and review both manifest and lockfile changes.
 
-[Contributing](docs/CONTRIBUTING.md) · [Support](docs/SUPPORT.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+[Contributing](docs/CONTRIBUTING.md) · [Support](docs/SUPPORT.md) · [Changelog](CHANGELOG.md)
+
+## License
+
+Artifactory SDK is licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or [https://www.apache.org/licenses/LICENSE-2.0](https://www.apache.org/licenses/LICENSE-2.0))
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or [https://opensource.org/licenses/MIT](https://opensource.org/licenses/MIT))
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted
+for inclusion in Artifactory SDK by you, as defined in the Apache-2.0 license,
+shall be dually licensed as above, without any additional terms or conditions.

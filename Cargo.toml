@@ -1,10 +1,34 @@
 [package]
-name = "foundry-rust-template"
+name = "artifactory-sdk"
 version = "0.1.0"
 edition = "2024"
-description = "A Rust CLI starter that summarizes health events by region"
-license = "MIT"
-publish = false
+description = "Unofficial asynchronous Rust SDK for JFrog Artifactory and Access"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/JSChronicles/artifactory-sdk"
+documentation = "https://docs.rs/artifactory-sdk"
+readme = "README.md"
+keywords = ["artifactory", "jfrog", "sdk", "async", "artifacts"]
+categories = ["api-bindings", "asynchronous"]
+publish = ["crates-io"]
+include = ["src/**", "examples/**", "tests/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT", "CHANGELOG.md", "Cargo.lock"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+hex = "0.4"
+percent-encoding = "2"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "query", "form", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tracing = { version = "0.1", default-features = false, optional = true }
 
 [lints.rust]
 unsafe_code = "forbid"
+
+[features]
+tracing = ["dep:tracing"]

@@ -1,31 +1,48 @@
-//! Print event counts from a file of region names.
+//! Read-only JFrog CLI.
+use artifactory_sdk::{Client, Error};
+use std::{env, process::ExitCode};
 
-use std::{env, fs, path::PathBuf, process::ExitCode};
+const USAGE: &str = "Usage: artifactory-sdk <ping|version|repositories|repositories-v3>\nSet JFROG_URL and JFROG_ACCESS_TOKEN.";
 
-fn main() -> ExitCode {
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
-    let usage = concat!("Usage: ", env!("CARGO_PKG_NAME"), " <regions-file>");
-    let path = match (args.next(), args.next()) {
-        (Some(arg), None) if arg == "--help" || arg == "-h" => {
-            println!("{usage}");
+    let arg = args.next();
+    let command = match (arg.as_deref().and_then(|a| a.to_str()), args.next()) {
+        (Some("--help" | "-h"), None) => {
+            println!("{USAGE}");
             return ExitCode::SUCCESS;
         }
-        (Some(arg), None) => PathBuf::from(arg),
+        (Some(c @ ("ping" | "version" | "repositories" | "repositories-v3")), None) => c,
         _ => {
-            eprintln!("{usage}");
+            eprintln!("{USAGE}");
             return ExitCode::from(2);
         }
     };
-
-    let input = match fs::read_to_string(&path) {
-        Ok(input) => input,
-        Err(error) => {
-            eprintln!("Cannot read {}: {error}", path.display());
-            return ExitCode::FAILURE;
+    match run(command).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
         }
-    };
-    for (region, count) in foundry_rust_template::count_events(&input) {
-        println!("{region} {count}");
     }
-    ExitCode::SUCCESS
+}
+
+async fn run(command: &str) -> Result<(), Error> {
+    let client = Client::from_env()?;
+    match command {
+        "ping" => {
+            client.ping().await?;
+            println!("OK");
+        }
+        "version" => println!("{:#}", client.version().send().await?),
+        "repositories" => {
+            for repo in client.repositories().list().await? {
+                println!("{}", repo.key);
+            }
+        }
+        "repositories-v3" => println!("{:#}", client.repositories().list_v3().send().await?),
+        _ => unreachable!("validated command"),
+    }
+    Ok(())
 }
