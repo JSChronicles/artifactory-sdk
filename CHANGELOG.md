@@ -5,7 +5,6 @@
 
 ### Features
 
-* expose the SDK version for diagnostics ([819db98](https://github.com/JSChronicles/artifactory-sdk/commit/819db9879b1126b0597c454b75080543d884368f))
 * expose the SDK version for diagnostics ([4afb944](https://github.com/JSChronicles/artifactory-sdk/commit/4afb9448beb44ac74e7d3447e4adf1a884d3908b))
 
 ## [0.1.1](https://github.com/JSChronicles/artifactory-sdk/compare/v0.1.0...v0.1.1) - 2026-12-25
