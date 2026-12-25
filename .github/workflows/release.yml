@@ -1,102 +1,115 @@
 name: Release
+
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    paths: ['.release-please-manifest.json', 'release-please-config.json', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
-jobs:
-  identify:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      merged: ${{ steps.pr.outputs.merged }}
-    steps:
-      - name: Identify a merged release PR from this repository
-        id: pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          merged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
-            jq -r 'any(.[]; .merged_at != null and .base.ref == "main" and
-              .head.repo.full_name == env.GITHUB_REPOSITORY and
-              .user.login == "github-actions[bot]" and
-              (.head.ref | startswith("release-plz-")))')
-          echo "merged=$merged" >> "$GITHUB_OUTPUT"
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
 
-  release-pr:
-    needs: identify
-    if: needs.identify.outputs.merged == 'false'
+jobs:
+  validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    concurrency:
-      group: release-plz-pr
-      cancel-in-progress: false
+    timeout-minutes: 30
+    outputs:
+      candidate: ${{ steps.version.outputs.candidate }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Match the single crate to the release manifest
+        id: version
+        shell: bash
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er '.packages | select(length == 1) | .[0].version')
+          test "$version" = "$(jq -er '.["."]' .release-please-manifest.json)"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if git show-ref --verify --quiet "refs/tags/v$version"; then
+            echo "candidate=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "candidate=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install API compatibility checker
+        if: steps.version.outputs.candidate == 'true'
+        uses: taiki-e/install-action@v2.91.8
+        with:
+          tool: cargo-semver-checks@0.52.0
+      - name: Check the proposed version against the previous release
+        if: steps.version.outputs.candidate == 'true'
+        run: |
+          baseline=$(git describe --tags --abbrev=0 --match 'v[0-9]*')
+          cargo semver-checks --baseline-rev "$baseline" --all-features
+      - name: Validate the release before tagging
+        if: steps.version.outputs.candidate == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo fmt --all --check
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo test --locked --all-features
+          cargo doc --locked --all-features --no-deps
+          cargo build --locked --release
+          cargo publish --locked --dry-run --registry crates-io
+
+  release-please:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
       pull-requests: write
+      issues: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: googleapis/release-please-action@v5.0.4
+        id: release
         with:
-          fetch-depth: 0
-          persist-credentials: false
-      - run: rustup toolchain install stable --profile minimal
-      - name: Prepare release PR
-        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
-        with:
-          command: release-pr
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-
-  check:
-    needs: identify
-    if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' ||
-      needs.identify.outputs.merged == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      RUSTDOCFLAGS: -D warnings
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
-      - run: cargo fmt --all --check
-      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
-      - run: cargo test --locked --all-features
-      - run: cargo doc --locked --all-features --no-deps
-      - run: cargo build --locked --release
-      - run: cargo publish --locked --dry-run --registry crates-io
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: ${{ needs.validate.outputs.candidate != 'true' }}
 
   publish:
-    needs: [identify, check]
-    if: github.event_name == 'push' && needs.identify.outputs.merged == 'true'
+    needs: [validate, release-please]
+    if: needs.release-please.outputs.created == 'true' && needs.validate.outputs.candidate == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: crates-io
-    concurrency:
-      group: crates-io
-      cancel-in-progress: false
     permissions:
-      contents: write
-      pull-requests: read
+      contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - run: rustup toolchain install stable --profile minimal
-      - name: Publish crate, create tag and GitHub release
-        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
-        with:
-          command: release
+      - name: Verify the GitHub release matches the validated version
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
+          EXPECTED_TAG: ${{ needs.validate.outputs.tag }}
+        run: test "$RELEASE_TAG" = "$EXPECTED_TAG"
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+      - name: Verify the release commit
+        env:
+          RELEASE_SHA: ${{ needs.release-please.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test "$RELEASE_SHA" = "$GITHUB_SHA"
+      - uses: rust-lang/crates-io-auth-action@v1.0.6
+        id: auth
+      - run: cargo publish --locked --registry crates-io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
