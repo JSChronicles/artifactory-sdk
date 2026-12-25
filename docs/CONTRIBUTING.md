@@ -10,32 +10,29 @@ Include sample output for CLI changes. Report sensitive bugs through the
 
 ## Releases
 
-Google Release Please updates a release PR on pushes to `main`. It manages
-Cargo.toml, Cargo.lock, CHANGELOG.md and the version in
-`.release-please-manifest.json`. Keep these versions in sync.
+Review and merge the original PR into `main`. There is no release PR.
+[Python Semantic Release](https://python-semantic-release.readthedocs.io/)
+uses Conventional Commits since the latest release tag to update Cargo.toml,
+Cargo.lock and CHANGELOG.md. Python is only used by the release workflow.
 
-| Conventional Commit | Before 1.0 | From 1.0 |
-| --- | --- | --- |
-| `fix:`, `perf:`, `revert:` | Patch | Patch |
-| `feat:` | Patch | Minor |
-| `feat!:` or a `BREAKING CHANGE:` footer | Minor | Major |
+| Change while the SDK is at 0.x | Result |
+| --- | --- |
+| `feat:`, `fix:`, `perf:`, `revert:` | Patch |
+| `feat!:`, `fix!:` or a `BREAKING CHANGE:` footer | Minor |
+| Ordinary `docs:`, `ci:`, `chore:` or `test:` alone | No release |
 
-Ordinary `docs:`, `chore:`, `ci:` and `test:` commits alone do not trigger a
-release. Review the full change history and mark breaking changes explicitly.
-The workflow checks proposed versions against the previous tag with
-`cargo-semver-checks`. The release bot merges only its own single-commit
-release PR after both Rust CI and release validation pass on that commit.
-Only the SDK version, release manifest and changelog may change. If checks
-fail, the diff is unexpected or main advances, inspect the Release run.
-Ordinary PRs still require code-owner review. Manual runs only validate.
+Keep the Conventional Commit title when squash merging. Configure the
+[release parser](../.github/releaserc.toml) for stable feature bumps when
+moving to 1.0. Manual workflow runs only validate.
 
-The `python-release-bot` GitHub App needs Contents and Pull requests write
-permissions on this repository and a main ruleset bypass. Configure
-`PYTHON_RELEASE_BOT_CLIENT_ID` and `PYTHON_RELEASE_BOT_PRIVATE_KEY` as Actions
-secrets. The bot merge triggers a new main run that creates the GitHub
-Release and tag. Only a newly created release can publish its tagged commit
-through crates.io Trusted Publishing.
+Before tagging, the workflow checks API compatibility, runs the Rust checks
+and verifies the package. The `python-release-bot` app uses Contents write
+access and its main ruleset bypass to push the tested version commit and
+tag together. Configure `PYTHON_RELEASE_BOT_CLIENT_ID` and
+`PYTHON_RELEASE_BOT_PRIVATE_KEY` as repository secrets. No PR write access
+is needed. If main advances, the push fails and preserves the newer commits.
 
-If the upload fails after tagging, verify the version is absent on crates.io
-and use **Re-run failed jobs** on that run to retry the publish job with
-the original outputs. Do not move the tag or rerun the entire workflow.
+GitHub creates the release for the tag. The `crates-io` environment publishes
+the same commit through Trusted Publishing. If publication fails, confirm
+the version is absent from crates.io before re-running failed jobs. Never
+move an existing release tag.

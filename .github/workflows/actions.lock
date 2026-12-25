@@ -10,7 +10,7 @@ workflows:
     '.github/workflows/release.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/create-github-app-token@v3.5.0'
-        - 'googleapis/release-please-action@v5.0.4'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'rust-lang/crates-io-auth-action@v1.0.6'
         - 'taiki-e/install-action@v2.91.8'
     '.github/workflows/rust.yaml':
@@ -31,16 +31,16 @@ dependencies:
         commit: 'sha1-bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13'
         owner_id: 44036562
         repo_id: 177139928
+    'astral-sh/setup-uv@v10.4.2':
+        ref: 'v10.4.2'
+        commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
+        owner_id: 115962839
+        repo_id: 846733598
     'dependabot/fetch-metadata@v3.1.0':
         ref: 'v3.1.0'
         commit: 'sha1-25dd0e34f4fe68f24cc83900b1fe3fe149efef98'
         owner_id: 27347476
         repo_id: 371068214
-    'googleapis/release-please-action@v5.0.4':
-        ref: 'v5.0.4'
-        commit: 'sha1-27f1e904f8f8f51ba798e71484ab92895a74d0dc'
-        owner_id: 16785467
-        repo_id: 262236530
     'rust-lang/crates-io-auth-action@v1.0.6':
         ref: 'v1.0.6'
         commit: 'sha1-3268eb413133e2960fa4ae0e963ca76380c54cd9'
