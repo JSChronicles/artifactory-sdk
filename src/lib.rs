@@ -25,6 +25,16 @@ use serde::de::DeserializeOwned;
 use transport::Policy;
 pub use transport::{ApiError, ClientBuilder};
 
+/// The version of this SDK, as declared in its Cargo manifest.
+///
+/// ```
+/// use artifactory_sdk::SDK_VERSION;
+///
+/// println!("SDK version: {SDK_VERSION}");
+/// # assert_eq!(SDK_VERSION, env!("CARGO_PKG_VERSION"));
+/// ```
+pub const SDK_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// Failures omit credentials, URLs and response bodies from diagnostics.
 #[derive(Debug)]
 #[non_exhaustive]
