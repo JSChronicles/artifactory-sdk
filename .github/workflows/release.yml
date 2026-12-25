@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    paths: ['.release-please-manifest.json', 'release-please-config.json', '.github/workflows/release.yml']
+    paths: ['.release-please-manifest.json', 'release-please-config.json', '.github/workflows/release.yml', '.github/scripts/release-guard*.mjs']
   workflow_dispatch:
 
 permissions:
@@ -27,6 +27,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Test automatic release guards
+        run: node --test .github/scripts/release-guard.test.mjs
       - name: Match the single crate to the release manifest
         id: version
         shell: bash
@@ -67,21 +69,70 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: write
+    permissions: {}
     outputs:
+      pr_number: ${{ steps.release.outputs.pr && fromJSON(steps.release.outputs.pr).number || '' }}
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
       sha: ${{ steps.release.outputs.sha }}
     steps:
+      # An installation token lets PR checks start without manual approval.
+      - uses: actions/create-github-app-token@v3.5.0
+        id: bot
+        with:
+          client-id: ${{ secrets.PYTHON_RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.PYTHON_RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Verify release app identity
+        env:
+          APP_SLUG: ${{ steps.bot.outputs.app-slug }}
+        run: test "$APP_SLUG" = python-release-bot
       - uses: googleapis/release-please-action@v5.0.4
         id: release
         with:
+          token: ${{ steps.bot.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           skip-github-release: ${{ needs.validate.outputs.candidate != 'true' }}
+
+  merge-release:
+    needs: release-please
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-please.outputs.pr_number != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    env:
+      PR_NUMBER: ${{ needs.release-please.outputs.pr_number }}
+    steps:
+      # Only use the guard from the reviewed main commit.
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the release diff and wait for checks on the exact PR commit
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release-guard.mjs
+      - uses: actions/create-github-app-token@v3.5.0
+        id: merge-token
+        with:
+          client-id: ${{ secrets.PYTHON_RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.PYTHON_RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Merge only the verified head into the original main
+        env:
+          GH_TOKEN: ${{ steps.merge-token.outputs.token }}
+          EXPECTED_HEAD: ${{ steps.guard.outputs.head }}
+        run: |
+          test -n "$EXPECTED_HEAD"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/merge" \
+            -f sha="$EXPECTED_HEAD" -f merge_method=merge | jq -e '.merged == true'
 
   publish:
     needs: [validate, release-please]
