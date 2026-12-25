@@ -7,11 +7,13 @@ client across Tokio tasks to share its connection pool.
 
 ## Quick start
 
-Add [artifactory-sdk](https://crates.io/crates/artifactory-sdk) to your `Cargo.toml` or run `cargo add artifactory-sdk`. See the [API documentation](https://docs.rs/artifactory-sdk).
+Run `cargo add artifactory-sdk` to install the latest release. See
+[crates.io](https://crates.io/crates/artifactory-sdk) for available releases
+and [docs.rs](https://docs.rs/artifactory-sdk) for the API reference.
 
 ```toml
 [dependencies]
-artifactory-sdk = "0.3"
+artifactory-sdk = "0.3.0"
 tokio = { version = "1", features = ["macros", "rt", "io-util"] }
 ```
 
@@ -46,7 +48,7 @@ features in your dependency declaration.
 
 ```toml
 [dependencies]
-artifactory-sdk = { version = "0.3", default-features = false, features = ["repositories", "users"] }
+artifactory-sdk = { version = "0.3.0", default-features = false, features = ["repositories", "users"] }
 ```
 
 With no features, you can still build a `Client`, call `request()` with a
@@ -64,7 +66,7 @@ platform-relative path, decode responses and run concurrent requests with
 
 Use `artifacts` alone for ordinary uploads, downloads, metadata and matrix
 properties. Enable `transfers` to add SHA-256 verification and file streaming.
-The inventory example requires `repositories` and `users`.
+The inventory example requires `repositories` and `users`. The Quick Start also calls `ping()`, which requires `system` when defaults are disabled.
 
 ## Read-only CLI
 

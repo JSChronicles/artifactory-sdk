@@ -1,0 +1,9 @@
+targets:
+  - repo: self
+    rules:
+      - files: [README.md]
+        pattern: '^(artifactory-sdk *= *")[0-9]+\.[0-9]+\.[0-9]+"'
+        replace: '{{1}}{{version}}"'
+      - files: [README.md]
+        pattern: '^(artifactory-sdk *= *\{ *version *= *")[0-9]+\.[0-9]+\.[0-9]+"'
+        replace: '{{1}}{{version}}"'
