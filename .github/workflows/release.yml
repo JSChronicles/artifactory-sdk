@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    paths: ['.release-please-manifest.json', 'release-please-config.json', '.github/workflows/release.yml']
+    paths: ['.github/releaserc.toml', '.github/scripts/prepare-release.sh', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -17,41 +17,38 @@ concurrency:
 
 jobs:
   validate:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      candidate: ${{ steps.version.outputs.candidate }}
-      tag: ${{ steps.version.outputs.tag }}
+      tag: ${{ steps.plan.outputs.tag }}
+      patch: ${{ steps.plan.outputs.patch }}
+      tree: ${{ steps.plan.outputs.tree }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Match the single crate to the release manifest
-        id: version
-        shell: bash
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+      - name: Prepare the release locally at the triggering commit
+        id: plan
         run: |
-          version=$(cargo metadata --locked --no-deps --format-version 1 |
-            jq -er '.packages | select(length == 1) | .[0].version')
-          test "$version" = "$(jq -er '.["."]' .release-please-manifest.json)"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-          if git show-ref --verify --quiet "refs/tags/v$version"; then
-            echo "candidate=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "candidate=true" >> "$GITHUB_OUTPUT"
-          fi
+          git switch -C main "$GITHUB_SHA"
+          bash .github/scripts/prepare-release.sh
       - name: Install API compatibility checker
-        if: steps.version.outputs.candidate == 'true'
+        if: steps.plan.outputs.tag != ''
         uses: taiki-e/install-action@v2.91.8
         with:
           tool: cargo-semver-checks@0.52.0
       - name: Check the proposed version against the previous release
-        if: steps.version.outputs.candidate == 'true'
-        run: |
-          baseline=$(git describe --tags --abbrev=0 --match 'v[0-9]*')
-          cargo semver-checks --baseline-rev "$baseline" --all-features
-      - name: Validate the release before tagging
-        if: steps.version.outputs.candidate == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.plan.outputs.tag != ''
+        env:
+          BASELINE: ${{ steps.plan.outputs.baseline }}
+        run: cargo semver-checks --baseline-rev "$BASELINE" --all-features
+      - name: Validate the package before tagging
+        if: steps.plan.outputs.tag != '' || github.event_name == 'workflow_dispatch'
         env:
           RUSTDOCFLAGS: -D warnings
         run: |
@@ -60,32 +57,68 @@ jobs:
           cargo test --locked --all-features
           cargo doc --locked --all-features --no-deps
           cargo build --locked --release
-          cargo publish --locked --dry-run --registry crates-io
+          cargo publish --locked --dry-run --allow-dirty --registry crates-io
 
-  release-please:
+  tag-release:
     needs: validate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.validate.outputs.tag != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    env:
+      TAG: ${{ needs.validate.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Recreate the validated tree without running project code
+        id: commit
+        env:
+          PATCH: ${{ needs.validate.outputs.patch }}
+          EXPECTED_TREE: ${{ needs.validate.outputs.tree }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf '%s' "$PATCH" | base64 --decode | git apply --index
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git config user.name 'python-release-bot[bot]'
+          git config user.email 'python-release-bot[bot]@users.noreply.github.com'
+          git commit -m "chore(release): $TAG"
+          git tag "$TAG"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@v3.5.0
+        id: bot
+        with:
+          client-id: ${{ secrets.PYTHON_RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.PYTHON_RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Push the release commit and tag together
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          APP_SLUG: ${{ steps.bot.outputs.app-slug }}
+        run: |
+          test "$APP_SLUG" = python-release-bot
+          gh auth setup-git
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG"
+
+  github-release:
+    needs: [validate, tag-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
-      pull-requests: write
-      issues: write
-    outputs:
-      created: ${{ steps.release.outputs.release_created }}
-      tag: ${{ steps.release.outputs.tag_name }}
-      sha: ${{ steps.release.outputs.sha }}
     steps:
-      - uses: googleapis/release-please-action@v5.0.4
-        id: release
-        with:
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-          skip-github-release: ${{ needs.validate.outputs.candidate != 'true' }}
+      - name: Create the GitHub Release for the pushed tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          SHA: ${{ needs.tag-release.outputs.sha }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$SHA"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
 
   publish:
-    needs: [validate, release-please]
-    if: needs.release-please.outputs.created == 'true' && needs.validate.outputs.candidate == 'true'
+    needs: [validate, tag-release, github-release]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: crates-io
@@ -93,21 +126,14 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Verify the GitHub release matches the validated version
-        env:
-          RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
-          EXPECTED_TAG: ${{ needs.validate.outputs.tag }}
-        run: test "$RELEASE_TAG" = "$EXPECTED_TAG"
       - uses: actions/checkout@v7.0.1
         with:
-          ref: refs/tags/${{ needs.release-please.outputs.tag }}
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
           persist-credentials: false
       - name: Verify the release commit
         env:
-          RELEASE_SHA: ${{ needs.release-please.outputs.sha }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
-          test "$RELEASE_SHA" = "$GITHUB_SHA"
+          RELEASE_SHA: ${{ needs.tag-release.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
       - uses: rust-lang/crates-io-auth-action@v1.0.6
         id: auth
       - run: cargo publish --locked --registry crates-io
