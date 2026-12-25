@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/JSChronicles/artifactory-sdk/compare/v0.1.1...v0.2.0) (2026-12-25)
+
+
+### Features
+
+* expose the SDK version for diagnostics ([4afb944](https://github.com/JSChronicles/artifactory-sdk/commit/4afb9448beb44ac74e7d3447e4adf1a884d3908b))
+
 ## [0.1.1](https://github.com/JSChronicles/artifactory-sdk/compare/v0.1.0...v0.1.1) - 2026-12-25
 
 ### Other
