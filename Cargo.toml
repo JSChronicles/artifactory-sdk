@@ -1,6 +1,6 @@
 [package]
 name = "artifactory-sdk"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 description = "Unofficial asynchronous Rust SDK for JFrog Artifactory and Access"
 license = "MIT OR Apache-2.0"
