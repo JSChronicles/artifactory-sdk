@@ -84,27 +84,3 @@ impl Artifacts<'_> {
         Ok(count)
     }
 }
-
-impl Request {
-    /// Attach matrix properties to an artifact deployment. Repeat keys for multiple values.
-    pub fn with_properties(mut self, properties: &[(&str, &str)]) -> Self {
-        use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
-        self.inner = self.inner.and_then(|builder| {
-            let (client, request) = builder.build_split();
-            let mut request = request?;
-            let mut path = request.url().path().to_owned();
-            for &(key, value) in properties {
-                if key.is_empty() {
-                    return Err(Error::Configuration("empty property key"));
-                }
-                path.push(';');
-                path.extend(utf8_percent_encode(key, NON_ALPHANUMERIC));
-                path.push('=');
-                path.extend(utf8_percent_encode(value, NON_ALPHANUMERIC));
-            }
-            request.url_mut().set_path(&path);
-            Ok(reqwest::RequestBuilder::from_parts(client, request))
-        });
-        self
-    }
-}

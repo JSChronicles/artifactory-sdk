@@ -1,6 +1,7 @@
 //! Asynchronous JFrog Artifactory and Access client.
 //!
 //! ```no_run
+//! # #[cfg(all(feature = "repositories", feature = "users"))]
 //! # async fn example() -> Result<(), artifactory_sdk::Error> {
 //! let client = artifactory_sdk::Client::from_env()?;
 //! let repos = client.repositories().list_v3().send().await?;
@@ -11,15 +12,45 @@
 
 pub use reqwest::{Method, StatusCode};
 use reqwest::{Url, header::CONTENT_TYPE};
-use serde::{Deserialize, Serialize};
+#[cfg(feature = "repositories")]
+use serde::Deserialize;
+use serde::Serialize;
 use serde_json::Value;
-use std::{collections::HashSet, env, fmt, time::Duration};
+#[cfg(any(feature = "users", feature = "groups", feature = "permissions"))]
+use std::collections::HashSet;
+use std::{env, fmt, time::Duration};
 
+#[cfg(any(
+    feature = "users",
+    feature = "groups",
+    feature = "permissions",
+    feature = "repositories",
+    feature = "artifacts",
+    feature = "builds",
+    feature = "search",
+    feature = "projects",
+    feature = "tokens",
+    feature = "system"
+))]
 mod models;
 mod operations;
+#[cfg(feature = "transfers")]
 mod transfers;
 mod transport;
+#[cfg(any(feature = "users", feature = "groups", feature = "permissions"))]
 use futures_util::{Stream, TryStreamExt};
+#[cfg(any(
+    feature = "users",
+    feature = "groups",
+    feature = "permissions",
+    feature = "repositories",
+    feature = "artifacts",
+    feature = "builds",
+    feature = "search",
+    feature = "projects",
+    feature = "tokens",
+    feature = "system"
+))]
 pub use models::*;
 use serde::de::DeserializeOwned;
 use transport::Policy;
@@ -211,6 +242,7 @@ impl Client {
         }
     }
 
+    #[cfg(feature = "system")]
     /// Check Artifactory availability.
     pub async fn ping(&self) -> Result<(), Error> {
         if self
@@ -226,43 +258,53 @@ impl Client {
         }
     }
 
+    #[cfg(feature = "system")]
     /// Get Artifactory version information.
     pub fn version(&self) -> Request {
         self.request(Method::GET, &["artifactory", "api", "system", "version"])
     }
+    #[cfg(feature = "repositories")]
     /// Repository management.
     pub fn repositories(&self) -> Repositories<'_> {
         Repositories(self)
     }
+    #[cfg(feature = "users")]
     /// Access v2 users.
     pub fn users(&self) -> Access<'_> {
         Access(self, "users")
     }
+    #[cfg(feature = "groups")]
     /// Access v2 groups.
     pub fn groups(&self) -> Access<'_> {
         Access(self, "groups")
     }
+    #[cfg(feature = "permissions")]
     /// Access v2 permission targets.
     pub fn permissions(&self) -> Access<'_> {
         Access(self, "permissions")
     }
+    #[cfg(feature = "artifacts")]
     /// Artifact operations within a repository.
     pub fn artifacts<'a>(&'a self, repo: &'a str) -> Artifacts<'a> {
         Artifacts(self, repo)
     }
+    #[cfg(feature = "search")]
     /// Execute Artifactory Query Language text.
     pub fn aql(&self, query: &str) -> Request {
         self.request(Method::POST, &["artifactory", "api", "search", "aql"])
             .body("text/plain", query.to_owned())
     }
+    #[cfg(feature = "builds")]
     /// List build names.
     pub fn builds(&self) -> Request {
         self.request(Method::GET, &["artifactory", "api", "build"])
     }
+    #[cfg(feature = "builds")]
     /// Get a specific build run.
     pub fn build(&self, name: &str, number: &str) -> Request {
         self.request(Method::GET, &["artifactory", "api", "build", name, number])
     }
+    #[cfg(feature = "tokens")]
     /// Create an Access v1 token. Treat the response as a secret.
     pub fn create_token(&self, fields: &impl Serialize) -> Request {
         self.request(Method::POST, &["access", "api", "v1", "tokens"])
@@ -309,6 +351,7 @@ impl Request {
     pub fn json(self, value: &impl Serialize) -> Self {
         self.map(|b| b.json(value))
     }
+    #[cfg(feature = "tokens")]
     /// Set a form body.
     pub fn form(self, value: &impl Serialize) -> Self {
         self.map(|b| b.form(value))
@@ -340,10 +383,12 @@ impl Request {
     }
 }
 
+#[cfg(feature = "repositories")]
 /// Artifactory repository endpoints.
 #[derive(Debug)]
 pub struct Repositories<'a>(&'a Client);
 
+#[cfg(feature = "repositories")]
 /// Fields common to standard repository listings.
 #[derive(Debug, Deserialize)]
 pub struct Repository {
@@ -357,6 +402,7 @@ pub struct Repository {
     pub package_type: Option<String>,
 }
 
+#[cfg(feature = "repositories")]
 impl Repositories<'_> {
     /// List repositories using the standard endpoint.
     pub async fn list(&self) -> Result<Vec<Repository>, Error> {
@@ -403,10 +449,12 @@ impl Repositories<'_> {
     }
 }
 
+#[cfg(any(feature = "users", feature = "groups", feature = "permissions"))]
 /// Access v2 collection of users, groups or permissions.
 #[derive(Debug)]
 pub struct Access<'a>(&'a Client, &'static str);
 
+#[cfg(any(feature = "users", feature = "groups", feature = "permissions"))]
 impl Access<'_> {
     /// Request one page with optional query filters.
     pub fn page(&self) -> Request {
@@ -488,10 +536,12 @@ impl Access<'_> {
     }
 }
 
+#[cfg(feature = "artifacts")]
 /// Artifact paths use slash-separated, unencoded names relative to the repository.
 #[derive(Debug)]
 pub struct Artifacts<'a>(&'a Client, &'a str);
 
+#[cfg(feature = "artifacts")]
 impl Artifacts<'_> {
     fn request(&self, method: Method, path: &str, storage: bool) -> Request {
         let mut parts = vec!["artifactory"];

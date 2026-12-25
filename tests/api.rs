@@ -1,5 +1,5 @@
 use artifactory_sdk::{Client, Error, StatusCode};
-use serde_json::json;
+
 use std::{
     io::{Read, Write},
     net::TcpListener,
@@ -49,6 +49,7 @@ fn fixture(responses: Vec<&'static str>) -> (String, thread::JoinHandle<Vec<Stri
     (base, server)
 }
 
+#[cfg(all(feature = "repositories", feature = "system"))]
 #[tokio::test]
 async fn repository_versions_and_auth() {
     let (url, server) = fixture(vec![
@@ -83,6 +84,7 @@ async fn repository_versions_and_auth() {
     }
 }
 
+#[cfg(all(feature = "users", feature = "groups", feature = "permissions"))]
 #[tokio::test]
 async fn access_pagination_and_writes() {
     let (url, server) = fixture(vec![
@@ -94,7 +96,7 @@ async fn access_pagination_and_writes() {
     let client = Client::with_basic(&url, "a", "b").unwrap();
     let users = client.users().list().await.unwrap();
     assert_eq!(users[1]["username"], "last");
-    let data = json!({"description":"example"});
+    let data = serde_json::json!({"description":"example"});
     assert!(
         client
             .groups()
@@ -118,6 +120,7 @@ async fn access_pagination_and_writes() {
     assert!(calls[3].ends_with(&data.to_string()));
 }
 
+#[cfg(feature = "groups")]
 #[tokio::test]
 async fn rejects_cursor_cycles() {
     let (url, server) = fixture(vec![r#"200 OK|{"groups":[],"cursor":"loop"}"#; 2]);
@@ -129,6 +132,7 @@ async fn rejects_cursor_cycles() {
     server.join().unwrap();
 }
 
+#[cfg(all(feature = "artifacts", feature = "search"))]
 #[tokio::test]
 async fn artifacts_and_search() {
     let (url, server) = fixture(vec![
@@ -162,6 +166,7 @@ async fn artifacts_and_search() {
     assert!(calls[3].ends_with("items.find({})"));
 }
 
+#[cfg(all(feature = "users", feature = "system"))]
 #[tokio::test]
 async fn errors_and_debug_do_not_expose_secrets() {
     let (url, server) = fixture(vec![
@@ -186,6 +191,7 @@ async fn errors_and_debug_do_not_expose_secrets() {
     server.join().unwrap();
 }
 
+#[cfg(feature = "artifacts")]
 #[tokio::test]
 async fn invalid_targets_fail_locally() {
     for url in [
@@ -209,13 +215,21 @@ async fn invalid_targets_fail_locally() {
 async fn retry_reads_only_and_redact_api_errors() {
     let (url, server) = fixture(vec![
         "429 Slow Down\r\nRetry-After: 0|",
-        "503 Unavailable|",
+        "503 Unavailable\r\nRetry-After: Sun, 06 Nov 1994 08:49:37 GMT|",
         "200 OK|OK",
         r#"503 Unavailable|{"errors":[{"status":503,"message":"fixture-only"}]}"#,
     ]);
     let client = Client::builder(&url, TOKEN).retries(2).build().unwrap();
-    client.ping().await.unwrap();
-    let error = client.users().delete("bob").send().await.unwrap_err();
+    client
+        .request(artifactory_sdk::Method::GET, &["ping"])
+        .text()
+        .await
+        .unwrap();
+    let error = client
+        .request(artifactory_sdk::Method::DELETE, &["bob"])
+        .send()
+        .await
+        .unwrap_err();
     assert_eq!(error.status(), Some(StatusCode::SERVICE_UNAVAILABLE));
     assert!(!format!("{error:?} {error}").contains(TOKEN));
     let Error::Api(details) = error else {
@@ -227,6 +241,7 @@ async fn retry_reads_only_and_redact_api_errors() {
     assert!(requests[3].starts_with("DELETE "));
 }
 
+#[cfg(feature = "system")]
 #[tokio::test]
 async fn long_retry_after_and_invalid_ca() {
     let (url, server) = fixture(vec!["429 Slow Down\r\nRetry-After: 3600|"]);
@@ -241,6 +256,7 @@ async fn long_retry_after_and_invalid_ca() {
     server.join().unwrap();
 }
 
+#[cfg(all(feature = "groups", feature = "tokens"))]
 #[tokio::test]
 async fn typed_pagination_and_token_redaction() {
     let (url, server) = fixture(vec![
@@ -264,6 +280,7 @@ async fn typed_pagination_and_token_redaction() {
     assert!(requests[2].ends_with("grant_type=refresh_token&refresh_token=secret%261"));
 }
 
+#[cfg(feature = "transfers")]
 #[tokio::test]
 async fn verified_transfers() {
     const SHA: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -313,6 +330,13 @@ async fn verified_transfers() {
     assert!(calls[3].contains(&hex::encode(Sha256::digest(manifest))));
 }
 
+#[cfg(all(
+    feature = "artifacts",
+    feature = "builds",
+    feature = "projects",
+    feature = "xray",
+    feature = "lifecycle"
+))]
 #[tokio::test]
 async fn ordered_bulk_and_routes() {
     let (url, server) = fixture(vec![
@@ -331,11 +355,13 @@ async fn ordered_bulk_and_routes() {
         client.artifacts("libs").copy("old/file", "new/file", true),
         client.build_diff("a b", "2", "1"),
         client.project_roles("dev"),
-        client.xray_summary(&json!({"paths":["libs/file"]})),
+        client.xray_summary(&serde_json::json!({"paths":["libs/file"]})),
         client.release_versions("test"),
-        client
-            .artifacts("libs")
-            .update_properties("file", &json!({"stage":null}), false),
+        client.artifacts("libs").update_properties(
+            "file",
+            &serde_json::json!({"stage":null}),
+            false,
+        ),
     ];
     let results = client.send_all(requests, std::num::NonZeroUsize::MIN).await;
     assert_eq!(results[0].as_ref().unwrap(), 1);
@@ -356,6 +382,7 @@ async fn ordered_bulk_and_routes() {
     assert!(calls[5].ends_with(r#"{"props":{"stage":null}}"#));
 }
 
+#[cfg(all(feature = "artifacts", feature = "builds"))]
 #[tokio::test]
 async fn storage_metadata_and_build_operations() {
     let (url, server) = fixture(vec![
@@ -373,18 +400,18 @@ async fn storage_metadata_and_build_operations() {
     let list: artifactory_sdk::ArtifactList = files.list("", true, false).decode().await.unwrap();
     assert_eq!(list.files[0].size, Some(456));
     client
-        .publish_build(&json!({"name":"lib","number":"2"}))
+        .publish_build(&serde_json::json!({"name":"lib","number":"2"}))
         .send()
         .await
         .unwrap();
     client
-        .promote_build("lib", "2", &json!({"status":"staging"}))
+        .promote_build("lib", "2", &serde_json::json!({"status":"staging"}))
         .send()
         .await
         .unwrap();
     client.rename_build("lib", "new name").send().await.unwrap();
     client
-        .delete_builds(&json!({"buildName":"lib","buildNumbers":["2"]}))
+        .delete_builds(&serde_json::json!({"buildName":"lib","buildNumbers":["2"]}))
         .send()
         .await
         .unwrap();

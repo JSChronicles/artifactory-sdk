@@ -1,9 +1,13 @@
 //! Common response fields. Use Request::send to retain additional fields.
 use serde::Deserialize;
+#[cfg(any(feature = "permissions", feature = "repositories", feature = "search"))]
 use serde_json::Value;
+#[cfg(any(feature = "permissions", feature = "artifacts"))]
 use std::collections::BTreeMap;
+#[cfg(feature = "tokens")]
 use std::fmt;
 
+#[cfg(feature = "users")]
 /// Access user or user summary.
 #[derive(Debug, Deserialize)]
 pub struct User {
@@ -21,6 +25,7 @@ pub struct User {
     pub uri: Option<String>,
 }
 
+#[cfg(feature = "groups")]
 /// Access group or group summary.
 #[derive(Debug, Deserialize)]
 pub struct Group {
@@ -35,6 +40,7 @@ pub struct Group {
     pub uri: Option<String>,
 }
 
+#[cfg(feature = "permissions")]
 /// Access permission or permission summary.
 #[derive(Debug, Deserialize)]
 pub struct Permission {
@@ -48,6 +54,7 @@ pub struct Permission {
     pub uri: Option<String>,
 }
 
+#[cfg(feature = "permissions")]
 /// Permission rules for one resource type.
 #[derive(Debug, Deserialize)]
 pub struct PermissionResource {
@@ -57,6 +64,7 @@ pub struct PermissionResource {
     pub targets: Option<BTreeMap<String, Value>>,
 }
 
+#[cfg(feature = "permissions")]
 /// User and group action grants.
 #[derive(Debug, Deserialize)]
 pub struct Actions {
@@ -66,6 +74,7 @@ pub struct Actions {
     pub groups: Option<BTreeMap<String, Vec<String>>>,
 }
 
+#[cfg(feature = "repositories")]
 /// Common fields of a repository configuration.
 #[derive(Debug, Deserialize)]
 pub struct RepositoryConfig {
@@ -82,6 +91,7 @@ pub struct RepositoryConfig {
     pub members: Option<Vec<FederationMember>>,
 }
 
+#[cfg(feature = "repositories")]
 /// Federation member endpoint.
 #[derive(Debug, Deserialize)]
 pub struct FederationMember {
@@ -91,6 +101,7 @@ pub struct FederationMember {
     pub enabled: Option<Value>,
 }
 
+#[cfg(feature = "artifacts")]
 /// Artifact storage metadata.
 #[derive(Debug, Deserialize)]
 pub struct ArtifactInfo {
@@ -105,6 +116,7 @@ pub struct ArtifactInfo {
     pub checksums: Option<Checksums>,
 }
 
+#[cfg(feature = "artifacts")]
 /// Artifact checksum values.
 #[derive(Debug, Deserialize)]
 pub struct Checksums {
@@ -116,6 +128,7 @@ pub struct Checksums {
     pub md5: Option<String>,
 }
 
+#[cfg(feature = "artifacts")]
 /// Storage file listing.
 #[derive(Debug, Deserialize)]
 pub struct ArtifactList {
@@ -123,6 +136,7 @@ pub struct ArtifactList {
     pub files: Vec<ArtifactEntry>,
 }
 
+#[cfg(feature = "artifacts")]
 /// File or folder within a listing.
 #[derive(Debug, Deserialize)]
 pub struct ArtifactEntry {
@@ -135,6 +149,7 @@ pub struct ArtifactEntry {
     pub size: Option<u64>,
 }
 
+#[cfg(feature = "artifacts")]
 /// Artifact download statistics.
 #[derive(Debug, Deserialize)]
 pub struct ArtifactStats {
@@ -146,6 +161,7 @@ pub struct ArtifactStats {
     pub last_downloaded: Option<i64>,
 }
 
+#[cfg(feature = "artifacts")]
 /// Properties attached to one artifact.
 #[derive(Debug, Deserialize)]
 pub struct ArtifactProperties {
@@ -153,6 +169,7 @@ pub struct ArtifactProperties {
     pub properties: BTreeMap<String, Vec<String>>,
 }
 
+#[cfg(feature = "builds")]
 /// Build names returned by Artifactory.
 #[derive(Debug, Deserialize)]
 pub struct BuildList {
@@ -160,6 +177,7 @@ pub struct BuildList {
     pub builds: Option<Vec<BuildEntry>>,
 }
 
+#[cfg(feature = "builds")]
 /// Build or run reference.
 #[derive(Debug, Deserialize)]
 pub struct BuildEntry {
@@ -172,6 +190,7 @@ pub struct BuildEntry {
     pub last_started: Option<String>,
 }
 
+#[cfg(feature = "builds")]
 /// Runs of a named build.
 #[derive(Debug, Deserialize)]
 pub struct BuildRuns {
@@ -180,6 +199,7 @@ pub struct BuildRuns {
     pub builds_numbers: Option<Vec<BuildEntry>>,
 }
 
+#[cfg(feature = "builds")]
 /// Build info response.
 #[derive(Debug, Deserialize)]
 pub struct Build {
@@ -188,6 +208,7 @@ pub struct Build {
     pub build_info: BuildInfo,
 }
 
+#[cfg(feature = "builds")]
 /// Build run metadata.
 #[derive(Debug, Deserialize)]
 pub struct BuildInfo {
@@ -199,6 +220,7 @@ pub struct BuildInfo {
     pub started: Option<String>,
 }
 
+#[cfg(feature = "search")]
 /// AQL result rows.
 #[derive(Debug, Deserialize)]
 pub struct SearchResults {
@@ -208,6 +230,7 @@ pub struct SearchResults {
     pub range: Option<Value>,
 }
 
+#[cfg(feature = "projects")]
 /// JFrog project.
 #[derive(Debug, Deserialize)]
 pub struct Project {
@@ -219,6 +242,7 @@ pub struct Project {
     pub description: Option<String>,
 }
 
+#[cfg(feature = "projects")]
 /// Project role.
 #[derive(Debug, Deserialize)]
 pub struct Role {
@@ -230,6 +254,7 @@ pub struct Role {
     pub actions: Option<Vec<String>>,
 }
 
+#[cfg(feature = "tokens")]
 /// Access token inventory.
 #[derive(Debug, Deserialize)]
 pub struct TokenList {
@@ -237,6 +262,7 @@ pub struct TokenList {
     pub tokens: Vec<TokenInfo>,
 }
 
+#[cfg(feature = "tokens")]
 /// Token metadata.
 #[derive(Debug, Deserialize)]
 pub struct TokenInfo {
@@ -248,6 +274,7 @@ pub struct TokenInfo {
     pub expiry: Option<i64>,
 }
 
+#[cfg(feature = "system")]
 /// Artifactory version.
 #[derive(Debug, Deserialize)]
 pub struct Version {
@@ -256,6 +283,7 @@ pub struct Version {
     /// Revision.
     pub revision: Option<String>,
 }
+#[cfg(feature = "tokens")]
 /// Newly created credentials. Debug omits the token values.
 #[derive(Deserialize)]
 pub struct AccessToken {
@@ -268,6 +296,7 @@ pub struct AccessToken {
     /// Token identifier.
     pub token_id: Option<String>,
 }
+#[cfg(feature = "tokens")]
 impl fmt::Debug for AccessToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AccessToken").finish_non_exhaustive()
@@ -275,6 +304,7 @@ impl fmt::Debug for AccessToken {
 }
 
 // Artifactory may serialize byte counts as decimal strings in storage metadata.
+#[cfg(feature = "artifacts")]
 fn size_bytes<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<u64>, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]

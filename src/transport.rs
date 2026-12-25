@@ -208,16 +208,14 @@ impl Policy {
                         return Err(server_error(r).await);
                     }
                     if let Some(header) = r.headers().get("retry-after") {
-                        // Never retry earlier than requested. Leave long or date-based waits to callers.
-                        let Some(seconds) = header
+                        let Some(wait) = header
                             .to_str()
                             .ok()
-                            .and_then(|s| s.parse::<u64>().ok())
-                            .filter(|s| *s <= 60)
+                            .and_then(|value| retry_after(value, std::time::SystemTime::now()))
                         else {
                             return Err(server_error(r).await);
                         };
-                        delay = delay.max(Duration::from_secs(seconds));
+                        delay = delay.max(wait);
                     }
                 }
                 Err(e) if next.is_none() || !(e.is_connect() || e.is_timeout()) => {
@@ -228,6 +226,37 @@ impl Policy {
             request = next.expect("non-replayable requests return above");
             attempt += 1;
             sleep(delay).await;
+        }
+    }
+}
+
+// Leave malformed or excessive waits to the caller instead of retrying early.
+fn retry_after(value: &str, now: std::time::SystemTime) -> Option<Duration> {
+    let wait = match value.parse() {
+        Ok(seconds) => Duration::from_secs(seconds),
+        Err(_) => httpdate::parse_http_date(value)
+            .ok()?
+            .duration_since(now)
+            .unwrap_or_default(),
+    };
+    (wait <= Duration::from_secs(60)).then_some(wait)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::UNIX_EPOCH;
+
+    #[test]
+    fn retry_after_respects_the_wait_limit() {
+        let now = UNIX_EPOCH + Duration::from_secs(100);
+        let date = |seconds| httpdate::fmt_http_date(UNIX_EPOCH + Duration::from_secs(seconds));
+        assert_eq!(retry_after(&date(99), now), Some(Duration::ZERO));
+        for value in ["60", &date(160)] {
+            assert_eq!(retry_after(value, now), Some(Duration::from_secs(60)));
+        }
+        for value in ["61", &date(161), "invalid"] {
+            assert_eq!(retry_after(value, now), None);
         }
     }
 }
