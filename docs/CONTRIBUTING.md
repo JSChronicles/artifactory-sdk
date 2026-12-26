@@ -19,13 +19,12 @@ sync with the examples. Each must match for the release to proceed.
 
 | Change while the SDK is at 0.x | Result |
 | --- | --- |
-| `feat:`, `fix:`, `perf:`, `revert:` | Patch |
-| `feat!:`, `fix!:` or a `BREAKING CHANGE:` footer | Minor |
+| `fix:`, `perf:`, `revert:` | Patch |
+| `feat:`, `feat!:`, `fix!:` or a `BREAKING CHANGE:` footer | Minor |
 | Ordinary `docs:`, `ci:`, `chore:` or `test:` alone | No release |
 
-Keep the Conventional Commit title when squash merging. Configure the
-[release parser](../.github/releaserc.toml) for stable feature bumps when
-moving to 1.0. Manual workflow runs only validate.
+Keep the Conventional Commit title when squash merging. The [release parser](../.github/releaserc.toml)
+bumps 0.4.2 to 0.5.0 for a feature. Manual workflow runs only validate.
 
 Before tagging, the workflow checks API compatibility, runs the Rust checks
 and verifies the package. The `python-release-bot` app uses Contents write
