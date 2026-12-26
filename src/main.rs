@@ -1,5 +1,5 @@
 //! Read-only JFrog CLI.
-use artifactory_sdk::{Client, Error};
+use artifactory_sdk::{ClientConfig, Error};
 use std::{env, process::ExitCode};
 
 const USAGE: &str = "Usage: artifactory-sdk <ping|version|repositories|repositories-v3>\nSet JFROG_URL and JFROG_ACCESS_TOKEN.";
@@ -29,7 +29,7 @@ async fn main() -> ExitCode {
 }
 
 async fn run(command: &str) -> Result<(), Error> {
-    let client = Client::from_env()?;
+    let client = ClientConfig::default().from_env()?;
     match command {
         "ping" => {
             client.ping().await?;

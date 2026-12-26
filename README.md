@@ -22,11 +22,11 @@ and provide `JFROG_ACCESS_TOKEN` through your secret manager. A trailing
 `/artifactory` is optional. Reverse proxy path prefixes are preserved.
 
 ```rust
-use artifactory_sdk::{Client, Error};
+use artifactory_sdk::{ClientConfig, Error};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Error> {
-    let client = Client::from_env()?;
+    let client = ClientConfig::default().from_env()?;
     client.ping().await?;
     for repo in client.repositories().list().await? {
         println!("{}", repo.key);
@@ -35,8 +35,8 @@ async fn main() -> Result<(), Error> {
 }
 ```
 
-Alternatively use `Client::new(url, token)` or
-`Client::with_basic(url, username, password_or_token)`. HTTPS is required
+To supply credentials directly, call `config.bearer(url, token)` or
+`config.basic(url, username, password_or_token)` on a `ClientConfig`. HTTPS is required
 except on localhost and loopback addresses. Redirects return an HTTP error,
 including redirects to external artifact storage. Use the direct platform URL.
 
@@ -107,11 +107,17 @@ responses and repository configurations can contain secrets.
 
 ## Async requests
 
-To migrate from `Client::builder(url, token)`, start with
-`ClientConfig::default()` and replace `.build()` with `.bearer(url, token)`.
-For Basic authentication, replace `.basic_auth(username).build()` with
-`.basic(url, username, password)`. Both methods borrow the configuration,
-so you can reuse the same settings across clients.
+Create a reusable configuration with `let config = ClientConfig::default();`.
+When migrating from the previous API, move any builder settings onto the
+configuration and choose how to supply credentials when creating each client.
+
+| Previous API | Replacement |
+| --- | --- |
+| `Client::from_env()` | `config.from_env()` |
+| `Client::new(url, token)` | `config.bearer(url, token)` |
+| `Client::with_basic(url, user, password)` | `config.basic(url, user, password)` |
+| `Client::builder(url, token).build()` | `config.bearer(url, token)` |
+| `Client::builder(url, password).basic_auth(user).build()` | `config.basic(url, user, password)` |
 
 ```rust
 use artifactory_sdk::{ClientConfig, Error, User};

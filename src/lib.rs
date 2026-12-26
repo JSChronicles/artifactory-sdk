@@ -3,7 +3,7 @@
 //! ```no_run
 //! # #[cfg(all(feature = "repositories", feature = "users"))]
 //! # async fn example() -> Result<(), artifactory_sdk::Error> {
-//! let client = artifactory_sdk::Client::from_env()?;
+//! let client = artifactory_sdk::ClientConfig::default().from_env()?;
 //! let repos = client.repositories().list_v3().send().await?;
 //! let users = client.users().list().await?;
 //! # Ok(())
@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde_json::Value;
 #[cfg(any(feature = "users", feature = "groups", feature = "permissions"))]
 use std::collections::HashSet;
-use std::{env, fmt, time::Duration};
+use std::{fmt, time::Duration};
 
 #[cfg(any(
     feature = "users",
@@ -123,6 +123,7 @@ impl From<reqwest::Error> for Error {
 }
 
 /// Reusable connection pool scoped to one JFrog Platform installation.
+/// Create a client with [`ClientConfig`].
 #[derive(Clone)]
 pub struct Client {
     http: reqwest::Client,
@@ -144,25 +145,6 @@ impl fmt::Debug for Client {
 }
 
 impl Client {
-    /// Read JFROG_URL and JFROG_ACCESS_TOKEN.
-    pub fn from_env() -> Result<Self, Error> {
-        Self::new(
-            &env::var("JFROG_URL").map_err(|_| Error::Configuration("set JFROG_URL"))?,
-            &env::var("JFROG_ACCESS_TOKEN")
-                .map_err(|_| Error::Configuration("set JFROG_ACCESS_TOKEN"))?,
-        )
-    }
-
-    /// Use a bearer token with an HTTPS platform URL, optionally ending in /artifactory.
-    pub fn new(url: &str, token: &str) -> Result<Self, Error> {
-        ClientConfig::default().bearer(url, token)
-    }
-
-    /// Use HTTP Basic authentication with a username and password or token.
-    pub fn with_basic(url: &str, username: &str, password: &str) -> Result<Self, Error> {
-        ClientConfig::default().basic(url, username, password)
-    }
-
     fn connect(
         url: &str,
         auth: Auth,

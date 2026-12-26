@@ -1,4 +1,4 @@
-use artifactory_sdk::{Client, ClientConfig, Error, StatusCode};
+use artifactory_sdk::{ClientConfig, Error, StatusCode};
 
 use std::{
     io::{Read, Write},
@@ -87,7 +87,7 @@ async fn repository_versions_and_auth() {
         "200 OK|[]",
         "200 OK|[]",
     ]);
-    let client = Client::new(&url, TOKEN).unwrap();
+    let client = ClientConfig::default().bearer(&url, TOKEN).unwrap();
     client.ping().await.unwrap();
     let repos = client.repositories();
     assert_eq!(repos.list().await.unwrap()[0].key, "libs");
@@ -121,7 +121,7 @@ async fn access_pagination_and_writes() {
         "204 No Content|",
         "204 No Content|",
     ]);
-    let client = Client::with_basic(&url, "a", "b").unwrap();
+    let client = ClientConfig::default().basic(&url, "a", "b").unwrap();
     let users = client.users().list().await.unwrap();
     assert_eq!(users[1]["username"], "last");
     let data = serde_json::json!({"description":"example"});
@@ -152,7 +152,7 @@ async fn access_pagination_and_writes() {
 #[tokio::test]
 async fn rejects_cursor_cycles() {
     let (url, server) = fixture(vec![r#"200 OK|{"groups":[],"cursor":"loop"}"#; 2]);
-    let client = Client::new(&url, TOKEN).unwrap();
+    let client = ClientConfig::default().bearer(&url, TOKEN).unwrap();
     assert!(matches!(
         client.groups().list().await,
         Err(Error::RepeatedCursor)
@@ -169,7 +169,7 @@ async fn artifacts_and_search() {
         "200 OK|{}",
         "200 OK|{}",
     ]);
-    let client = Client::new(&url, TOKEN).unwrap();
+    let client = ClientConfig::default().bearer(&url, TOKEN).unwrap();
     let artifacts = client.artifacts("libs");
     let path = "dir/test ?.zip";
     artifacts.deploy(path, "abc").send().await.unwrap();
@@ -202,7 +202,7 @@ async fn errors_and_debug_do_not_expose_secrets() {
         "200 OK|invalid",
         "302 Found|",
     ]);
-    let client = Client::new(&url, TOKEN).unwrap();
+    let client = ClientConfig::default().bearer(&url, TOKEN).unwrap();
     let request = client.users().get(TOKEN);
     assert!(!format!("{client:?}{request:?}").contains(TOKEN));
     let error = request.send().await.unwrap_err();
@@ -227,15 +227,17 @@ fn invalid_urls_fail_locally() {
         "https://example.org?secret",
         "file:///tmp",
     ] {
-        assert!(Client::new(url, TOKEN).is_err());
-        assert!(Client::with_basic(url, "user", TOKEN).is_err());
+        assert!(ClientConfig::default().bearer(url, TOKEN).is_err());
+        assert!(ClientConfig::default().basic(url, "user", TOKEN).is_err());
     }
 }
 
 #[cfg(feature = "artifacts")]
 #[tokio::test]
 async fn invalid_artifact_paths_fail_locally() {
-    let client = Client::new("https://example.invalid", TOKEN).unwrap();
+    let client = ClientConfig::default()
+        .bearer("https://example.invalid", TOKEN)
+        .unwrap();
     for path in ["", "a/../b", "a//b", "a\\b", "/absolute"] {
         assert!(matches!(
             client.artifacts("libs").delete(path).send().await,
@@ -308,7 +310,12 @@ async fn long_retry_after_and_invalid_ca() {
             .bearer(&url, TOKEN)
             .is_err()
     );
-    let err = Client::new(&url, TOKEN).unwrap().ping().await.unwrap_err();
+    let err = ClientConfig::default()
+        .bearer(&url, TOKEN)
+        .unwrap()
+        .ping()
+        .await
+        .unwrap_err();
     assert_eq!(err.status(), Some(StatusCode::TOO_MANY_REQUESTS));
     server.join().unwrap();
 }
@@ -321,7 +328,7 @@ async fn typed_pagination_and_token_redaction() {
         r#"200 OK|{"groups":[{"name":"ops"}]}"#,
         r#"200 OK|{"access_token":"fixture-only"}"#,
     ]);
-    let client = Client::new(&url, TOKEN).unwrap();
+    let client = ClientConfig::default().bearer(&url, TOKEN).unwrap();
     let groups = client
         .groups()
         .list_as::<artifactory_sdk::Group>()
@@ -347,7 +354,7 @@ async fn verified_transfers() {
         "201 Created|{}",
         "201 Created|{}",
     ]);
-    let client = Client::new(&url, TOKEN).unwrap();
+    let client = ClientConfig::default().bearer(&url, TOKEN).unwrap();
     let files = client.artifacts("libs");
     let mut output = Vec::new();
     assert_eq!(
@@ -450,7 +457,7 @@ async fn storage_metadata_and_build_operations() {
         "204 No Content|",
         "204 No Content|",
     ]);
-    let client = Client::new(&url, TOKEN).unwrap();
+    let client = ClientConfig::default().bearer(&url, TOKEN).unwrap();
     let files = client.artifacts("libs");
     let info: artifactory_sdk::ArtifactInfo = files.info("a;b").decode().await.unwrap();
     assert_eq!(info.size, Some(123));

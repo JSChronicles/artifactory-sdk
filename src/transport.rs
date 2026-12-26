@@ -1,6 +1,6 @@
 use super::{Auth, Client, Error, StatusCode};
 use reqwest::{Certificate, Proxy, RequestBuilder, Response};
-use std::{fmt, time::Duration};
+use std::{env, fmt, time::Duration};
 use tokio::{
     sync::Mutex,
     time::{Instant, sleep, sleep_until},
@@ -152,6 +152,16 @@ impl ClientConfig {
         }
         self
     }
+
+    /// Create a bearer client using `JFROG_URL` and `JFROG_ACCESS_TOKEN`.
+    /// Returns an error if either variable is missing or [`Self::bearer`] fails.
+    pub fn from_env(&self) -> Result<Client, Error> {
+        let url = env::var("JFROG_URL").map_err(|_| Error::Configuration("set JFROG_URL"))?;
+        let token = env::var("JFROG_ACCESS_TOKEN")
+            .map_err(|_| Error::Configuration("set JFROG_ACCESS_TOKEN"))?;
+        self.bearer(&url, &token)
+    }
+
     /// Create a bearer client for a trusted JFrog platform URL.
     /// Returns an error for invalid settings, URL, token or HTTP client setup.
     pub fn bearer(&self, url: &str, token: &str) -> Result<Client, Error> {
