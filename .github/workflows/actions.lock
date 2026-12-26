@@ -12,7 +12,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/create-github-app-token@v3.5.0'
         - 'astral-sh/setup-uv@v10.4.2'
-        - 'jschronicles/downstream-release-sync@v0.5.0'
+        - 'jschronicles/downstream-release-sync@v0.5.1'
         - 'rust-lang/crates-io-auth-action@v1.0.6'
         - 'taiki-e/install-action@v2.91.8'
     '.github/workflows/rust.yaml':
@@ -48,9 +48,9 @@ dependencies:
         commit: 'sha1-25dd0e34f4fe68f24cc83900b1fe3fe149efef98'
         owner_id: 27347476
         repo_id: 371068214
-    'jschronicles/downstream-release-sync@v0.5.0':
-        ref: 'v0.5.0'
-        commit: 'sha1-1e89c8a0d5d504a381554c34629afbbf3648a1ad'
+    'jschronicles/downstream-release-sync@v0.5.1':
+        ref: 'v0.5.1'
+        commit: 'sha1-d2fe2ca957ff1adaf0aa2879c72ec2386c3c659d'
         owner_id: 135760373
         repo_id: 1509478334
         uses:

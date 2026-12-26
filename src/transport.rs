@@ -207,7 +207,11 @@ impl Policy {
                     {
                         return Err(server_error(r).await);
                     }
-                    if let Some(header) = r.headers().get("retry-after") {
+                    let mut headers = r.headers().get_all("retry-after").iter();
+                    if let Some(header) = headers.next() {
+                        if headers.next().is_some() {
+                            return Err(server_error(r).await);
+                        }
                         let Some(wait) = header
                             .to_str()
                             .ok()
@@ -232,12 +236,13 @@ impl Policy {
 
 // Leave malformed or excessive waits to the caller instead of retrying early.
 fn retry_after(value: &str, now: std::time::SystemTime) -> Option<Duration> {
-    let wait = match value.parse() {
-        Ok(seconds) => Duration::from_secs(seconds),
-        Err(_) => httpdate::parse_http_date(value)
+    let wait = if value.bytes().all(|b| b.is_ascii_digit()) {
+        Duration::from_secs(value.parse().ok()?)
+    } else {
+        httpdate::parse_http_date(value)
             .ok()?
             .duration_since(now)
-            .unwrap_or_default(),
+            .unwrap_or_default()
     };
     (wait <= Duration::from_secs(60)).then_some(wait)
 }
