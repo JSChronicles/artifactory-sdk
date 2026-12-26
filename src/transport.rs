@@ -1,4 +1,4 @@
-use super::{Client, Error, StatusCode};
+use super::{Auth, Client, Error, StatusCode};
 use reqwest::{Certificate, Proxy, RequestBuilder, Response};
 use std::{fmt, time::Duration};
 use tokio::{
@@ -71,70 +71,75 @@ async fn server_error(mut response: Response) -> Error {
     Error::Api(ApiError { status, messages })
 }
 
-/// Client settings. Credentials and proxy URLs are excluded from Debug output.
+/// Reusable transport settings. Each client gets its own connection pool and rate limit.
+///
+/// ```no_run
+/// # fn example(url: &str, token: &str, user: &str, password: &str) -> Result<(), artifactory_sdk::Error> {
+/// use artifactory_sdk::ClientConfig;
+///
+/// let config = ClientConfig::default().retries(1);
+/// let bearer = config.bearer(url, token)?;
+/// let basic = config.basic(url, user, password)?;
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Clone)]
 #[must_use]
-pub struct ClientBuilder {
-    url: String,
-    secret: String,
-    username: Option<String>,
-    http: reqwest::ClientBuilder,
-    policy: Policy,
+pub struct ClientConfig {
+    timeout: Duration,
+    connect_timeout: Option<Duration>,
+    retries: u8,
+    interval: Duration,
+    proxies: Vec<Proxy>,
+    roots: Vec<Certificate>,
     invalid: Option<&'static str>,
 }
 
-impl fmt::Debug for ClientBuilder {
+impl fmt::Debug for ClientConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ClientBuilder").finish_non_exhaustive()
+        f.debug_struct("ClientConfig").finish_non_exhaustive()
     }
 }
 
-impl ClientBuilder {
-    pub(super) fn new(url: &str, secret: &str) -> Self {
+impl Default for ClientConfig {
+    fn default() -> Self {
         Self {
-            url: url.into(),
-            secret: secret.into(),
-            username: None,
-            http: reqwest::Client::builder()
-                .timeout(Duration::from_secs(60))
-                .redirect(reqwest::redirect::Policy::none())
-                .retry(reqwest::retry::never())
-                .user_agent(concat!("artifactory-sdk/", env!("CARGO_PKG_VERSION"))),
-            policy: Policy {
-                retries: 2,
-                ..Default::default()
-            },
+            timeout: Duration::from_secs(60),
+            connect_timeout: None,
+            retries: 2,
+            interval: Duration::ZERO,
+            proxies: Vec::new(),
+            roots: Vec::new(),
             invalid: None,
         }
     }
-    /// Interpret the supplied secret as a Basic password for this user.
-    pub fn basic_auth(mut self, username: &str) -> Self {
-        self.username = Some(username.into());
-        self
-    }
+}
+
+impl ClientConfig {
     /// Maximum time per HTTP attempt including reading the body.
     pub fn timeout(mut self, duration: Duration) -> Self {
-        self.http = self.http.timeout(duration);
+        self.timeout = duration;
         self
     }
     /// Maximum time to establish a connection.
     pub fn connect_timeout(mut self, duration: Duration) -> Self {
-        self.http = self.http.connect_timeout(duration);
+        self.connect_timeout = Some(duration);
         self
     }
     /// Number of additional attempts for replayable GET and HEAD requests.
     pub fn retries(mut self, count: u8) -> Self {
-        self.policy.retries = count;
+        self.retries = count;
         self
     }
     /// Minimum interval between request starts across client clones, including retries.
     pub fn min_interval(mut self, interval: Duration) -> Self {
-        self.policy.interval = interval;
+        self.interval = interval;
         self
     }
     /// Configure a proxy for all requests.
     pub fn proxy(mut self, url: &str) -> Self {
         match Proxy::all(url) {
-            Ok(proxy) => self.http = self.http.proxy(proxy),
+            Ok(proxy) => self.proxies.push(proxy),
             Err(_) => self.invalid = Some("invalid proxy URL"),
         }
         self
@@ -142,23 +147,62 @@ impl ClientBuilder {
     /// Add trusted PEM certificates alongside the system trust store.
     pub fn root_ca_pem(mut self, pem: &[u8]) -> Self {
         match Certificate::from_pem_bundle(pem) {
-            Ok(certs) if !certs.is_empty() => self.http = self.http.tls_certs_merge(certs),
+            Ok(certs) if !certs.is_empty() => self.roots.extend(certs),
             _ => self.invalid = Some("invalid CA certificate bundle"),
         }
         self
     }
-    /// Validate settings and construct the connection pool.
-    pub fn build(self) -> Result<Client, Error> {
+    /// Create a bearer client for a trusted JFrog platform URL.
+    /// Returns an error for invalid settings, URL, token or HTTP client setup.
+    pub fn bearer(&self, url: &str, token: &str) -> Result<Client, Error> {
+        if token.is_empty() || !token.bytes().all(|c| c.is_ascii_graphic()) {
+            return Err(Error::Configuration("invalid JFrog credentials"));
+        }
+        self.connect(url, Auth::Bearer(token.into()))
+    }
+
+    /// Create a Basic client for a trusted JFrog platform URL using a password or token.
+    /// Returns an error for invalid settings, URL, credentials or HTTP client setup.
+    pub fn basic(&self, url: &str, username: &str, password: &str) -> Result<Client, Error> {
+        if username.trim().is_empty() || username.contains(':') {
+            return Err(Error::Configuration("invalid JFrog username"));
+        }
+        if password.trim().is_empty() {
+            return Err(Error::Configuration("invalid JFrog credentials"));
+        }
+        self.connect(
+            url,
+            Auth::Basic {
+                username: username.into(),
+                password: password.into(),
+            },
+        )
+    }
+
+    fn connect(&self, url: &str, auth: Auth) -> Result<Client, Error> {
         if let Some(message) = self.invalid {
             return Err(Error::Configuration(message));
         }
-        Client::connect(
-            &self.url,
-            self.username,
-            &self.secret,
-            self.http.build()?,
-            self.policy,
-        )
+        let mut http = reqwest::Client::builder()
+            .timeout(self.timeout)
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .user_agent(concat!("artifactory-sdk/", env!("CARGO_PKG_VERSION")));
+        if let Some(timeout) = self.connect_timeout {
+            http = http.connect_timeout(timeout);
+        }
+        for proxy in &self.proxies {
+            http = http.proxy(proxy.clone());
+        }
+        if !self.roots.is_empty() {
+            http = http.tls_certs_merge(self.roots.clone());
+        }
+        let policy = Policy {
+            retries: self.retries,
+            interval: self.interval,
+            ..Default::default()
+        };
+        Client::connect(url, auth, http.build()?, policy)
     }
 }
 

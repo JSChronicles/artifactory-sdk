@@ -54,7 +54,7 @@ use futures_util::{Stream, TryStreamExt};
 pub use models::*;
 use serde::de::DeserializeOwned;
 use transport::Policy;
-pub use transport::{ApiError, ClientBuilder};
+pub use transport::{ApiError, ClientConfig};
 
 /// The version of this SDK, as declared in its Cargo manifest.
 ///
@@ -128,8 +128,13 @@ pub struct Client {
     http: reqwest::Client,
     policy: std::sync::Arc<Policy>,
     base: Url,
-    username: Option<String>,
-    secret: String,
+    auth: Auth,
+}
+
+#[derive(Clone)]
+enum Auth {
+    Bearer(String),
+    Basic { username: String, password: String },
 }
 
 impl fmt::Debug for Client {
@@ -150,32 +155,20 @@ impl Client {
 
     /// Use a bearer token with an HTTPS platform URL, optionally ending in /artifactory.
     pub fn new(url: &str, token: &str) -> Result<Self, Error> {
-        Self::builder(url, token).build()
+        ClientConfig::default().bearer(url, token)
     }
 
     /// Use HTTP Basic authentication with a username and password or token.
     pub fn with_basic(url: &str, username: &str, password: &str) -> Result<Self, Error> {
-        Self::builder(url, password).basic_auth(username).build()
-    }
-
-    /// Configure a bearer client before building it.
-    pub fn builder(url: &str, token: &str) -> ClientBuilder {
-        ClientBuilder::new(url, token)
+        ClientConfig::default().basic(url, username, password)
     }
 
     fn connect(
         url: &str,
-        username: Option<String>,
-        secret: &str,
+        auth: Auth,
         http: reqwest::Client,
         policy: Policy,
     ) -> Result<Self, Error> {
-        if username
-            .as_ref()
-            .is_some_and(|s| s.trim().is_empty() || s.contains(':'))
-        {
-            return Err(Error::Configuration("invalid JFrog username"));
-        }
         let invalid = || {
             Error::Configuration(
                 "expected a JFrog HTTPS URL without credentials, query or fragment",
@@ -195,17 +188,11 @@ impl Client {
         if base.path().ends_with("/artifactory") {
             base.path_segments_mut().map_err(|_| invalid())?.pop();
         }
-        if secret.trim().is_empty()
-            || (username.is_none() && !secret.bytes().all(|c| c.is_ascii_graphic()))
-        {
-            return Err(Error::Configuration("invalid JFrog credentials"));
-        }
         Ok(Self {
             policy: std::sync::Arc::new(policy),
             http,
             base,
-            username,
-            secret: secret.into(),
+            auth,
         })
     }
 
@@ -235,9 +222,9 @@ impl Client {
         Request {
             policy: self.policy.clone(),
             read,
-            inner: Ok(match &self.username {
-                Some(name) => builder.basic_auth(name, Some(&self.secret)),
-                None => builder.bearer_auth(&self.secret),
+            inner: Ok(match &self.auth {
+                Auth::Basic { username, password } => builder.basic_auth(username, Some(password)),
+                Auth::Bearer(token) => builder.bearer_auth(token),
             }),
         }
     }

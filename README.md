@@ -107,17 +107,23 @@ responses and repository configurations can contain secrets.
 
 ## Async requests
 
+To migrate from `Client::builder(url, token)`, start with
+`ClientConfig::default()` and replace `.build()` with `.bearer(url, token)`.
+For Basic authentication, replace `.basic_auth(username).build()` with
+`.basic(url, username, password)`. Both methods borrow the configuration,
+so you can reuse the same settings across clients.
+
 ```rust
-use artifactory_sdk::{Client, Error, User};
+use artifactory_sdk::{ClientConfig, Error, User};
 use std::time::Duration;
 
 async fn inventory(url: &str, token: &str) -> Result<(), Error> {
-    let client = Client::builder(url, token)
+    let config = ClientConfig::default()
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(60))
         .min_interval(Duration::from_millis(100))
-        .retries(2)
-        .build()?;
+        .retries(2);
+    let client = config.bearer(url, token)?;
     let users = client.users();
     let federated = client.repositories().list_v3().query(&[("federated", true)]);
     let (people, repos) = tokio::try_join!(users.list_as::<User>(), federated.send())?;
@@ -126,7 +132,7 @@ async fn inventory(url: &str, token: &str) -> Result<(), Error> {
 }
 ```
 
-Use `proxy(url)` and `root_ca_pem(bytes)` on the builder for enterprise
+Use `proxy(url)` and `root_ca_pem(bytes)` on `ClientConfig` for enterprise
 networks. Client clones share the minimum interval between request starts.
 The default is no pacing and a 60-second timeout per attempt. Replayable GET
 and HEAD requests retry twice on connect failures, timeouts before headers,

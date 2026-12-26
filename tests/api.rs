@@ -1,4 +1,4 @@
-use artifactory_sdk::{Client, Error, StatusCode};
+use artifactory_sdk::{Client, ClientConfig, Error, StatusCode};
 
 use std::{
     io::{Read, Write},
@@ -47,6 +47,34 @@ fn fixture(responses: Vec<&'static str>) -> (String, thread::JoinHandle<Vec<Stri
         requests
     });
     (base, server)
+}
+
+#[tokio::test]
+async fn config_reuses_settings_without_sharing_credentials() {
+    let (url, server) = fixture(vec!["200 OK|{}", "200 OK|{}"]);
+    let config = ClientConfig::default().retries(0);
+    let bearer = config.bearer(&url, TOKEN).unwrap();
+    let basic = config.basic(&url, "a", "b").unwrap();
+    for client in [bearer, basic] {
+        client
+            .request(artifactory_sdk::Method::GET, &["test"])
+            .send()
+            .await
+            .unwrap();
+    }
+    let requests = server.join().unwrap();
+    assert!(requests[0].contains("Bearer fixture-only"));
+    assert!(requests[1].contains("Basic YTpi"));
+}
+
+#[test]
+fn config_validates_credentials_by_mode() {
+    let url = "https://example.invalid";
+    let config = ClientConfig::default();
+    assert!(config.bearer(url, "has spaces").is_err());
+    assert!(config.basic(url, "user", "has spaces").is_ok());
+    assert!(config.basic(url, "bad:user", TOKEN).is_err());
+    assert!(config.basic(url, "user", " ").is_err());
 }
 
 #[cfg(all(feature = "repositories", feature = "system"))]
@@ -191,9 +219,8 @@ async fn errors_and_debug_do_not_expose_secrets() {
     server.join().unwrap();
 }
 
-#[cfg(feature = "artifacts")]
-#[tokio::test]
-async fn invalid_targets_fail_locally() {
+#[test]
+fn invalid_urls_fail_locally() {
     for url in [
         "http://example.org",
         "https://user:pw@example.org",
@@ -201,7 +228,13 @@ async fn invalid_targets_fail_locally() {
         "file:///tmp",
     ] {
         assert!(Client::new(url, TOKEN).is_err());
+        assert!(Client::with_basic(url, "user", TOKEN).is_err());
     }
+}
+
+#[cfg(feature = "artifacts")]
+#[tokio::test]
+async fn invalid_artifact_paths_fail_locally() {
     let client = Client::new("https://example.invalid", TOKEN).unwrap();
     for path in ["", "a/../b", "a//b", "a\\b", "/absolute"] {
         assert!(matches!(
@@ -218,7 +251,10 @@ async fn invalid_retry_after_does_not_replay_reads() {
         "429 Slow Down\r\nRetry-After: +0|",
     ] {
         let (url, server) = fixture(vec![response]);
-        let client = Client::builder(&url, TOKEN).retries(1).build().unwrap();
+        let client = ClientConfig::default()
+            .retries(1)
+            .bearer(&url, TOKEN)
+            .unwrap();
         let error = client
             .request(artifactory_sdk::Method::GET, &["ping"])
             .text()
@@ -237,7 +273,10 @@ async fn retry_reads_only_and_redact_api_errors() {
         "200 OK|OK",
         r#"503 Unavailable|{"errors":[{"status":503,"message":"fixture-only"}]}"#,
     ]);
-    let client = Client::builder(&url, TOKEN).retries(2).build().unwrap();
+    let client = ClientConfig::default()
+        .retries(2)
+        .bearer(&url, TOKEN)
+        .unwrap();
     client
         .request(artifactory_sdk::Method::GET, &["ping"])
         .text()
@@ -264,9 +303,9 @@ async fn retry_reads_only_and_redact_api_errors() {
 async fn long_retry_after_and_invalid_ca() {
     let (url, server) = fixture(vec!["429 Slow Down\r\nRetry-After: 3600|"]);
     assert!(
-        Client::builder(&url, TOKEN)
+        ClientConfig::default()
             .root_ca_pem(b"invalid")
-            .build()
+            .bearer(&url, TOKEN)
             .is_err()
     );
     let err = Client::new(&url, TOKEN).unwrap().ping().await.unwrap_err();
@@ -365,9 +404,9 @@ async fn ordered_bulk_and_routes() {
         "200 OK|5",
         "200 OK|6",
     ]);
-    let client = Client::builder(&url, TOKEN)
+    let client = ClientConfig::default()
         .min_interval(Duration::from_millis(1))
-        .build()
+        .bearer(&url, TOKEN)
         .unwrap();
     let requests = [
         client.artifacts("libs").copy("old/file", "new/file", true),
