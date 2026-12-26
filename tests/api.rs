@@ -212,6 +212,24 @@ async fn invalid_targets_fail_locally() {
 }
 
 #[tokio::test]
+async fn invalid_retry_after_does_not_replay_reads() {
+    for response in [
+        "429 Slow Down\r\nRetry-After: 0\r\nRetry-After: 600|",
+        "429 Slow Down\r\nRetry-After: +0|",
+    ] {
+        let (url, server) = fixture(vec![response]);
+        let client = Client::builder(&url, TOKEN).retries(1).build().unwrap();
+        let error = client
+            .request(artifactory_sdk::Method::GET, &["ping"])
+            .text()
+            .await
+            .unwrap_err();
+        assert_eq!(error.status(), Some(StatusCode::TOO_MANY_REQUESTS));
+        assert_eq!(server.join().unwrap().len(), 1);
+    }
+}
+
+#[tokio::test]
 async fn retry_reads_only_and_redact_api_errors() {
     let (url, server) = fixture(vec![
         "429 Slow Down\r\nRetry-After: 0|",

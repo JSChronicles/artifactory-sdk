@@ -132,8 +132,9 @@ The default is no pacing and a 60-second timeout per attempt. Replayable GET
 and HEAD requests retry twice on connect failures, timeouts before headers,
 and HTTP 408, 429, 500, 502, 503 or 504. Backoff starts at 200 ms and doubles
 up to 6.4 seconds. Retry-After accepts seconds or an HTTP date and can extend
-the wait to 60 seconds. Longer or invalid waits return the error immediately. Set `retries(0)`
-to disable retries. Writes and partially consumed bodies are never replayed.
+the wait to 60 seconds. Longer waits, invalid values or multiple `Retry-After`
+headers return the error immediately. Set `retries(0)` to disable retries.
+Writes and partially consumed bodies are never replayed.
 
 Use `users.pages()` with `futures_util::TryStreamExt` and `std::pin::pin!`
 for one page at a time. `client.send_all(requests, limit).await` takes a
