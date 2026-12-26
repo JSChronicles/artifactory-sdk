@@ -1,10 +1,10 @@
 //! Opt in with cargo test --locked --test live -- --ignored.
-use artifactory_sdk::{Client, Error, Version};
+use artifactory_sdk::{ClientConfig, Error, Version};
 
 #[tokio::test]
 #[ignore = "requires a configured JFrog instance"]
 async fn read_only_inventory() -> Result<(), Error> {
-    let client = Client::from_env()?;
+    let client = ClientConfig::default().from_env()?;
     client.ping().await?;
     let version: Version = client.version().decode().await?;
     assert!(!version.version.is_empty());
@@ -19,7 +19,7 @@ async fn read_only_inventory() -> Result<(), Error> {
 #[tokio::test]
 #[ignore = "requires Access user list privileges and repository v3 support"]
 async fn read_only_v2_and_v3() -> Result<(), Error> {
-    let client = Client::from_env()?;
+    let client = ClientConfig::default().from_env()?;
     tokio::try_join!(
         client.users().page().query(&[("limit", 1)]).send(),
         client.repositories().list_v3().send()

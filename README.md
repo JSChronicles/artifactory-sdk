@@ -22,11 +22,11 @@ and provide `JFROG_ACCESS_TOKEN` through your secret manager. A trailing
 `/artifactory` is optional. Reverse proxy path prefixes are preserved.
 
 ```rust
-use artifactory_sdk::{Client, Error};
+use artifactory_sdk::{ClientConfig, Error};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Error> {
-    let client = Client::from_env()?;
+    let client = ClientConfig::default().from_env()?;
     client.ping().await?;
     for repo in client.repositories().list().await? {
         println!("{}", repo.key);
@@ -35,8 +35,8 @@ async fn main() -> Result<(), Error> {
 }
 ```
 
-Alternatively use `Client::new(url, token)` or
-`Client::with_basic(url, username, password_or_token)`. HTTPS is required
+To supply credentials directly, call `config.bearer(url, token)` or
+`config.basic(url, username, password_or_token)` on a `ClientConfig`. HTTPS is required
 except on localhost and loopback addresses. Redirects return an HTTP error,
 including redirects to external artifact storage. Use the direct platform URL.
 
@@ -107,17 +107,29 @@ responses and repository configurations can contain secrets.
 
 ## Async requests
 
+Create a reusable configuration with `let config = ClientConfig::default();`.
+When migrating from the previous API, move any builder settings onto the
+configuration and choose how to supply credentials when creating each client.
+
+| Previous API | Replacement |
+| --- | --- |
+| `Client::from_env()` | `config.from_env()` |
+| `Client::new(url, token)` | `config.bearer(url, token)` |
+| `Client::with_basic(url, user, password)` | `config.basic(url, user, password)` |
+| `Client::builder(url, token).build()` | `config.bearer(url, token)` |
+| `Client::builder(url, password).basic_auth(user).build()` | `config.basic(url, user, password)` |
+
 ```rust
-use artifactory_sdk::{Client, Error, User};
+use artifactory_sdk::{ClientConfig, Error, User};
 use std::time::Duration;
 
 async fn inventory(url: &str, token: &str) -> Result<(), Error> {
-    let client = Client::builder(url, token)
+    let config = ClientConfig::default()
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(60))
         .min_interval(Duration::from_millis(100))
-        .retries(2)
-        .build()?;
+        .retries(2);
+    let client = config.bearer(url, token)?;
     let users = client.users();
     let federated = client.repositories().list_v3().query(&[("federated", true)]);
     let (people, repos) = tokio::try_join!(users.list_as::<User>(), federated.send())?;
@@ -126,7 +138,7 @@ async fn inventory(url: &str, token: &str) -> Result<(), Error> {
 }
 ```
 
-Use `proxy(url)` and `root_ca_pem(bytes)` on the builder for enterprise
+Use `proxy(url)` and `root_ca_pem(bytes)` on `ClientConfig` for enterprise
 networks. Client clones share the minimum interval between request starts.
 The default is no pacing and a 60-second timeout per attempt. Replayable GET
 and HEAD requests retry twice on connect failures, timeouts before headers,
