@@ -11,7 +11,7 @@ fi
 echo "baseline=$baseline" >> "$GITHUB_OUTPUT"
 
 # Semantic Release emits the previous tag even for a no-op. Only expose new tags.
-env -u GITHUB_OUTPUT uvx --from python-semantic-release==10.5.3 semantic-release -c .github/releaserc.toml version \
+env -u GITHUB_OUTPUT uvx --from python-semantic-release==10.7.0 semantic-release -c .github/releaserc.toml version \
   --no-commit --no-tag --no-push --no-vcs-release --skip-build
 tag="v$(version)"
 if [[ $tag == "$baseline" ]]; then
