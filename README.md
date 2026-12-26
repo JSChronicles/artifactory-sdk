@@ -13,7 +13,7 @@ and [docs.rs](https://docs.rs/artifactory-sdk) for the API reference.
 
 ```toml
 [dependencies]
-artifactory-sdk = "0.3.0"
+artifactory-sdk = "0.3.1"
 tokio = { version = "1", features = ["macros", "rt", "io-util"] }
 ```
 
@@ -48,7 +48,7 @@ features in your dependency declaration.
 
 ```toml
 [dependencies]
-artifactory-sdk = { version = "0.3.0", default-features = false, features = ["repositories", "users"] }
+artifactory-sdk = { version = "0.3.1", default-features = false, features = ["repositories", "users"] }
 ```
 
 With no features, you can still build a `Client`, call `request()` with a

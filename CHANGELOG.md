@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.3.1 (2026-12-26)
+
+### Bug Fixes
+
+- Preserve server errors for invalid or repeated Retry-After headers
+  ([`45f8676`](https://github.com/JSChronicles/artifactory-sdk/commit/45f86767d78097f1ca885ba2fc0bb0badd4110a8))
+
+
 ## v0.3.0 (2026-12-25)
 
 ### Features
