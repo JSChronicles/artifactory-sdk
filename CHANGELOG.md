@@ -2,6 +2,22 @@
 
 <!-- version list -->
 
+## v0.4.0 (2026-12-26)
+
+### Features
+
+- Make ClientConfig the sole entry point for creating clients
+  ([`8545fc1`](https://github.com/JSChronicles/artifactory-sdk/commit/8545fc19d0d0a437aa13725f1707a55324d327ef))
+
+- Replace ClientBuilder with reusable ClientConfig
+  ([`309fcf0`](https://github.com/JSChronicles/artifactory-sdk/commit/309fcf0bcc97fbc686525b2aa985297a50a4d79f))
+
+### Breaking Changes
+
+- Replace Client::new, Client::with_basic and Client::from_env with bearer, basic and from_env on a
+  ClientConfig instance.
+
+
 ## v0.3.1 (2026-12-26)
 
 ### Bug Fixes
