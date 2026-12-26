@@ -78,7 +78,9 @@ jobs:
         if: steps.plan.outputs.tag != ''
         env:
           TAG: ${{ steps.plan.outputs.tag }}
-        run: python3 .github/scripts/verify-readme.py "$TAG"
+        run: |
+          cargo package --locked --allow-dirty --no-verify --target-dir target
+          python3 .github/scripts/verify-readme.py "$TAG"
 
   tag-release:
     needs: validate

@@ -1,4 +1,4 @@
-"""Check the README that cargo publish --dry-run packaged for crates.io."""
+"""Check dependency examples in the crate produced by cargo package."""
 
 import re
 import sys
